@@ -406,12 +406,16 @@ void NetController::startMeshInstancesOnWorker()
     }
 
     if (m_remoteMode && !m_remoteConfig.serverUrl.trimmed().isEmpty()) {
-        startRemoteServerOnWorker();
+        startRemoteServerOnWorker(false);
         return;
     }
 
+    const QMap<QString, QString> existing = m_meshWorker->listInstances();
     for (const et::NetworkProfile& p : m_networks) {
         if (!p.desiredEnabled) {
+            continue;
+        }
+        if (existing.contains(p.instanceName) || existing.contains(p.instanceId)) {
             continue;
         }
         const QString toml = et::generateTomlFromProfile(p);
@@ -457,7 +461,7 @@ void NetController::stopMeshForStandbyOnWorker(bool notifyUser)
     }, Qt::QueuedConnection);
 }
 
-void NetController::startRemoteServerOnWorker()
+void NetController::startRemoteServerOnWorker(bool forceRestart)
 {
     if (!m_meshWorker) {
         return;
@@ -470,14 +474,45 @@ void NetController::startRemoteServerOnWorker()
     if (rc.serverUrl.trimmed().isEmpty()) {
         return;
     }
+
+    if (!forceRestart && m_meshWorker->isConfigServerConnected()) {
+        QMetaObject::invokeMethod(this, [this]() {
+            if (!m_remoteConnected) {
+                m_remoteConnected = true;
+                emit remoteStateChanged();
+            }
+        }, Qt::QueuedConnection);
+        return;
+    }
+
+    if (forceRestart && m_meshWorker->isConfigServerConnected()) {
+        m_meshWorker->stopConfigServerClient();
+    }
+
     QString startErr;
-    const bool ok = m_meshWorker->startConfigServerClient(
+    bool ok = m_meshWorker->startConfigServerClient(
         rc.serverUrl.trimmed(),
         rc.hostname.trimmed(),
         rc.machineId.trimmed(),
         rc.secureMode,
         {},
         &startErr);
+    if (!ok && startErr.contains(QStringLiteral("already exists"), Qt::CaseInsensitive)) {
+        if (forceRestart) {
+            m_meshWorker->stopConfigServerClient();
+            startErr.clear();
+            ok = m_meshWorker->startConfigServerClient(
+                rc.serverUrl.trimmed(),
+                rc.hostname.trimmed(),
+                rc.machineId.trimmed(),
+                rc.secureMode,
+                {},
+                &startErr);
+        } else {
+            ok = true;
+            startErr.clear();
+        }
+    }
     QMetaObject::invokeMethod(this, [this, ok, startErr]() {
         m_remoteConnected = ok;
         emit remoteStateChanged();
@@ -934,12 +969,13 @@ void NetController::saveAndStartRemoteServer(const QVariantMap& cfg)
     m_remoteMode = true;
     saveRemoteConfigToDisk();
     saveGeneralSettings();
+    syncDynamicMeshRoutesIfChanged(true);
     emit remoteStateChanged();
     emit meshSelectionChanged();
 
     const QPointer<NetController> self(this);
     enqueueTask([this, self]() {
-        startRemoteServerOnWorker();
+        startRemoteServerOnWorker(true);
         QMetaObject::invokeMethod(this, [self]() {
             if (self) {
                 self->pollTelemetryAsync(false);

@@ -452,7 +452,7 @@ private:
         bool remoteConnected);
     void startMeshInstancesOnWorker();
     void stopMeshForStandbyOnWorker(bool notifyUser);
-    void startRemoteServerOnWorker();
+    void startRemoteServerOnWorker(bool forceRestart = false);
 
     // WinShun JSON-RPC protocol handlers
     void handleMessage(const QJsonValue& id, const QString& method, const QJsonObject& params, bool hasId);
