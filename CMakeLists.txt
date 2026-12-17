@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(NetPlugin VERSION 1.0.5 LANGUAGES CXX)
+project(NetPlugin VERSION 1.0.6 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -123,7 +123,10 @@ endif()
 qt_add_resources(NetPlugin "net_icons"
     PREFIX "/net"
     BASE "assets"
-    FILES assets/icon.png
+    FILES
+        assets/icon.png
+        assets/fonts/AlibabaPuHuiTi-3-55-Regular.ttf
+        assets/fonts/AlibabaPuHuiTi-3-85-Bold.ttf
 )
 
 qt_add_resources(NetPlugin "net_qml"

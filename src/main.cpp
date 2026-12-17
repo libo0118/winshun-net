@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFont>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QJsonDocument>
@@ -206,15 +207,33 @@ int main(int argc, char* argv[])
     QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("NetPlugin"));
     QCoreApplication::setOrganizationName(QStringLiteral("libo0118"));
-    QCoreApplication::setApplicationVersion(QStringLiteral("1.0.3"));
+    QCoreApplication::setApplicationVersion(QStringLiteral("1.0.6"));
     app.setWindowIcon(QIcon(QStringLiteral(":/net/icon.png")));
     app.setQuitOnLastWindowClosed(standalone);
 
-    QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
-    QFont defaultFont(QStringLiteral("Microsoft YaHei UI"));
+    QString uiFontFamily = QStringLiteral("Microsoft YaHei UI");
+    const int regFontId = QFontDatabase::addApplicationFont(
+        QStringLiteral(":/net/fonts/AlibabaPuHuiTi-3-55-Regular.ttf"));
+    QFontDatabase::addApplicationFont(
+        QStringLiteral(":/net/fonts/AlibabaPuHuiTi-3-85-Bold.ttf"));
+    if (regFontId >= 0) {
+        const QStringList families = QFontDatabase::applicationFontFamilies(regFontId);
+        if (!families.isEmpty()) {
+            uiFontFamily = families.first();
+            QFont::insertSubstitutions(uiFontFamily, {
+                QStringLiteral("Segoe UI Emoji"),
+                QStringLiteral("Segoe UI Variable Text"),
+                QStringLiteral("Microsoft YaHei UI"),
+                QStringLiteral("Segoe UI"),
+            });
+        }
+    }
+
+    QQuickWindow::setTextRenderType(QQuickWindow::CurveTextRendering);
+    QFont defaultFont(uiFontFamily);
     defaultFont.setPixelSize(14);
     defaultFont.setStyleStrategy(QFont::PreferAntialias);
-    defaultFont.setHintingPreference(QFont::PreferFullHinting);
+    defaultFont.setHintingPreference(QFont::PreferNoHinting);
     QGuiApplication::setFont(defaultFont);
 
     std::unique_ptr<net::Protocol> protocol;
