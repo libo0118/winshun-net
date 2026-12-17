@@ -830,8 +830,11 @@ QStringList SceneEngine::extractDynamicMeshCidrs(
         for (const QString& cidr : prof.proxyCidrs) {
             addCidr(cidr);
         }
-        for (const QString& peerUrl : prof.peers) {
+        for (const QString& peerUrl : prof.peerUrls) {
             addControlOuterIp(peerUrl);
+        }
+        if (prof.networkingMethod == QLatin1String("public")) {
+            addControlOuterIp(prof.publicServerUrl);
         }
         if (!prof.dhcp && !prof.ipv4.trimmed().isEmpty()) {
             const int prefix = (prof.networkLength >= 1 && prof.networkLength <= 32) ? prof.networkLength : 24;

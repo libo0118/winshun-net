@@ -268,7 +268,7 @@ void testSceneEngineAndDynamicCidrs()
             QStringLiteral("10.88.88.0/24->10.88.0.0/24"),
         };
 
-        activeProf.peers = {
+        activeProf.peerUrls = {
             QStringLiteral("tcp://123.56.73.217:11010"),
             QStringLiteral("udp://192.168.43.1:11010"),
         };
