@@ -268,6 +268,11 @@ void testSceneEngineAndDynamicCidrs()
             QStringLiteral("10.88.88.0/24->10.88.0.0/24"),
         };
 
+        activeProf.peers = {
+            QStringLiteral("tcp://123.56.73.217:11010"),
+            QStringLiteral("udp://192.168.43.1:11010"),
+        };
+
         et::NetworkProfile disabledProf = et::defaultProfile(QStringLiteral("mesh-off"));
         disabledProf.desiredEnabled = false;
         disabledProf.dhcp = false;
@@ -284,16 +289,32 @@ void testSceneEngineAndDynamicCidrs()
         et::PeerRuntimeInfo peer;
         peer.ipv4 = QStringLiteral("10.66.66.101/24");
         peer.proxyCidrs = {QStringLiteral("172.20.0.0/16"), QStringLiteral("192.168.10.0/24")};
+        peer.remoteEndpoints = {
+            QStringLiteral("182.200.225.166"),
+            QStringLiteral("udp://39.144.54.56:11010"),
+            QStringLiteral("udp://198.18.0.14:3478"),
+            QStringLiteral("udp://10.66.66.102:11010"),
+            QStringLiteral("udp://[240e:30f:cc2:7d00::1]:11010"),
+        };
         rt.peers = {peer};
+
+        et::RemoteConfigServerSettings remoteCfg;
+        remoteCfg.enabled = true;
+        remoteCfg.serverUrl = QStringLiteral("udp://123.56.73.217:22020/libo");
 
         QMap<QString, et::NetworkRuntimeInfo> runtimes;
         runtimes.insert(activeProf.instanceId, rt);
 
-        const QStringList cidrs = net::SceneEngine::extractDynamicMeshCidrs({activeProf, disabledProf}, runtimes);
+        const QStringList cidrs = net::SceneEngine::extractDynamicMeshCidrs({activeProf, disabledProf}, runtimes, remoteCfg);
         NET_ASSERT_MSG(cidrs.contains(QStringLiteral("10.66.66.0/24")), cidrs.join(QLatin1Char(',')));
         NET_ASSERT_MSG(cidrs.contains(QStringLiteral("192.168.10.0/24")), cidrs.join(QLatin1Char(',')));
         NET_ASSERT_MSG(cidrs.contains(QStringLiteral("10.88.88.0/24")), cidrs.join(QLatin1Char(',')));
         NET_ASSERT_MSG(cidrs.contains(QStringLiteral("172.20.0.0/16")), cidrs.join(QLatin1Char(',')));
+        NET_ASSERT_MSG(cidrs.contains(QStringLiteral("123.56.73.217/32")), cidrs.join(QLatin1Char(',')));
+        NET_ASSERT_MSG(cidrs.contains(QStringLiteral("182.200.225.166/32")), cidrs.join(QLatin1Char(',')));
+        NET_ASSERT_MSG(cidrs.contains(QStringLiteral("39.144.54.56/32")), cidrs.join(QLatin1Char(',')));
+        NET_ASSERT_MSG(!cidrs.contains(QStringLiteral("198.18.0.14/32")), cidrs.join(QLatin1Char(',')));
+        NET_ASSERT_MSG(!cidrs.contains(QStringLiteral("192.168.43.1/32")), cidrs.join(QLatin1Char(',')));
         NET_ASSERT_MSG(!cidrs.contains(QStringLiteral("172.31.0.0/16")), cidrs.join(QLatin1Char(',')));
 
         const QSet<QString> uniqueSet(cidrs.begin(), cidrs.end());
@@ -352,6 +373,10 @@ rules:
     NET_ASSERT(merged.contains(QStringLiteral("ipv6: false")));
     NET_ASSERT(merged.contains(QStringLiteral("geodata-loader: memconservative")));
     NET_ASSERT(merged.contains(QStringLiteral("store-fake-ip: false")));
+    NET_ASSERT(merged.contains(QStringLiteral("endpoint-independent-nat: true")));
+    NET_ASSERT(merged.contains(QStringLiteral("+.stun.*.*")));
+    NET_ASSERT(merged.contains(QStringLiteral("+.stun.*.*.*")));
+    NET_ASSERT(merged.contains(QStringLiteral("+.easytier.cn")));
     NET_ASSERT(merged.contains(QStringLiteral("10.66.66.0/24")));
     NET_ASSERT(merged.contains(QStringLiteral("10.88.88.0/24")));
     NET_ASSERT(merged.contains(QStringLiteral("172.20.0.0/16")));

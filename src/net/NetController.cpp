@@ -1015,8 +1015,8 @@ void NetController::loadAllState()
         ensureRemoteMachineId();
     }
 
-    // 7. Compute initial dynamic mesh CIDRs from configured profiles
-    m_dynamicMeshCidrs = SceneEngine::extractDynamicMeshCidrs(m_networks, m_meshRuntimes);
+    // 7. Compute initial dynamic mesh CIDRs from configured profiles & remote config server
+    m_dynamicMeshCidrs = SceneEngine::extractDynamicMeshCidrs(m_networks, m_meshRuntimes, m_remoteConfig);
 
     // 8. Passive legacy plugin files check (no process scan on startup)
     m_legacyDetection = MigrationHelper::detect(m_dataDir, false);
@@ -1182,6 +1182,15 @@ void NetController::evaluateSceneAsync(bool notifyOnChange, bool forceProbe)
                     }
                 }
             });
+            // When mesh is active alongside local TUN, do one delayed route-sync poll
+            // even if the window stays hidden so newly discovered peer WAN IPs bypass TUN.
+            if (!nextDecision.meshShouldStandby && self->m_sceneSettings.autoSyncMeshRoutes) {
+                QTimer::singleShot(5000, self.data(), [self]() {
+                    if (self && !self->m_shuttingDown && !self->m_meshStandby) {
+                        self->pollTelemetryAsync(true);
+                    }
+                });
+            }
         }, Qt::QueuedConnection);
     }, false);
 }
@@ -1233,7 +1242,7 @@ void NetController::applySceneDecisionOnWorker(const SceneDecision& decision, bo
 
 void NetController::syncDynamicMeshRoutesIfChanged(bool allowReload)
 {
-    const QStringList nextCidrs = SceneEngine::extractDynamicMeshCidrs(m_networks, m_meshRuntimes);
+    const QStringList nextCidrs = SceneEngine::extractDynamicMeshCidrs(m_networks, m_meshRuntimes, m_remoteConfig);
     if (nextCidrs == m_dynamicMeshCidrs) {
         return;
     }
@@ -1275,7 +1284,10 @@ void NetController::pollTelemetryAsync(bool forceProxyRefresh)
         || (effectiveSrc == QLatin1String("local_live") && m_localLiveProxyGroups.isEmpty());
     const bool wantProxies = forceProxyRefresh || needInitialProxies || ((tab == 0 || tab == 1) && (tick % 5 == 0));
     const bool wantConns = windowVisible && (tab == 0 || tab == 4);
-    const bool wantMesh = windowVisible && (tab == 0 || tab == 2 || tab == 5);
+    const bool wantMeshRouteSync = !windowVisible && m_sceneSettings.autoSyncMeshRoutes
+        && localCoreRunning && m_meshWorker && m_meshWorker->isWorkerRunning()
+        && (forceProxyRefresh || (tick % 10 == 0));
+    const bool wantMesh = (windowVisible && (tab == 0 || tab == 2 || tab == 5)) || wantMeshRouteSync;
 
     const QPointer<NetController> self(this);
 

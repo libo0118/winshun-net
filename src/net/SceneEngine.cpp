@@ -14,6 +14,7 @@
 
 #include <QJsonArray>
 #include <QSet>
+#include <QUrl>
 #include <QVariantList>
 
 #include <algorithm>
@@ -690,11 +691,81 @@ SceneDecision SceneEngine::evaluate(
     return d;
 }
 
+QString extractPublicIpv4Slash32(const QString& rawUrlOrIp)
+{
+    QString s = rawUrlOrIp.trimmed();
+    if (s.isEmpty()) {
+        return {};
+    }
+    QString host;
+    if (s.contains(QStringLiteral("://"))) {
+        const QUrl u(s);
+        host = u.host().trimmed();
+    } else {
+        const qsizetype slash = s.indexOf(QLatin1Char('/'));
+        if (slash >= 0) {
+            s = s.left(slash).trimmed();
+        }
+        if (s.startsWith(QLatin1Char('[')) || s.count(QLatin1Char(':')) > 1) {
+            return {};
+        }
+        const qsizetype colon = s.indexOf(QLatin1Char(':'));
+        host = (colon >= 0) ? s.left(colon).trimmed() : s;
+    }
+
+    const QStringList parts = host.split(QLatin1Char('.'));
+    if (parts.size() != 4) {
+        return {};
+    }
+    int o[4] = {0, 0, 0, 0};
+    for (int i = 0; i < 4; ++i) {
+        const QString& seg = parts[i];
+        if (seg.isEmpty() || seg.size() > 3) {
+            return {};
+        }
+        for (const QChar ch : seg) {
+            if (!ch.isDigit()) {
+                return {};
+            }
+        }
+        bool ok = false;
+        const int v = seg.toInt(&ok);
+        if (!ok || v < 0 || v > 255) {
+            return {};
+        }
+        o[i] = v;
+    }
+
+    // Reject non-public / private / CGNAT / loopback / link-local / fake-ip / multicast ranges
+    if (o[0] == 0 || o[0] == 10 || o[0] == 127 || o[0] >= 224) {
+        return {};
+    }
+    if (o[0] == 100 && o[1] >= 64 && o[1] <= 127) {
+        return {};
+    }
+    if (o[0] == 169 && o[1] == 254) {
+        return {};
+    }
+    if (o[0] == 172 && o[1] >= 16 && o[1] <= 31) {
+        return {};
+    }
+    if (o[0] == 192 && o[1] == 168) {
+        return {};
+    }
+    if (o[0] == 198 && (o[1] == 18 || o[1] == 19)) {
+        return {};
+    }
+
+    return QStringLiteral("%1.%2.%3.%4/32").arg(o[0]).arg(o[1]).arg(o[2]).arg(o[3]);
+}
+
 QStringList SceneEngine::extractDynamicMeshCidrs(
     const QList<et::NetworkProfile>& profiles,
-    const QMap<QString, et::NetworkRuntimeInfo>& runtimes)
+    const QMap<QString, et::NetworkRuntimeInfo>& runtimes,
+    const et::RemoteConfigServerSettings& remoteConfig)
 {
     QSet<QString> cidrSet;
+    QSet<QString> peerOuterSet;
 
     auto addCidr = [&cidrSet](const QString& raw) {
         const QString norm = normalizeCidr(raw);
@@ -710,7 +781,19 @@ QStringList SceneEngine::extractDynamicMeshCidrs(
         }
     };
 
-    // 1. Active runtimes: local virtualIpv4 (/24), local proxyCidrs, and every peer's ipv4 (/24) & proxyCidrs
+    auto addControlOuterIp = [&cidrSet](const QString& rawEndpoint) {
+        const QString host32 = extractPublicIpv4Slash32(rawEndpoint);
+        if (!host32.isEmpty()) {
+            cidrSet.insert(host32);
+        }
+    };
+
+    // 0. Remote config server outer IPv4 (always bypass TUN from cold start)
+    if (remoteConfig.enabled && !remoteConfig.serverUrl.trimmed().isEmpty()) {
+        addControlOuterIp(remoteConfig.serverUrl);
+    }
+
+    // 1. Active runtimes: local virtualIpv4 (/24), local proxyCidrs, and every peer's ipv4 (/24), proxyCidrs & outer IPv4s
     for (auto it = runtimes.cbegin(); it != runtimes.cend(); ++it) {
         const et::NetworkRuntimeInfo& rt = it.value();
         if (!rt.running && rt.virtualIpv4.trimmed().isEmpty() && rt.peers.isEmpty() && rt.proxyCidrs.isEmpty()) {
@@ -725,10 +808,18 @@ QStringList SceneEngine::extractDynamicMeshCidrs(
             for (const QString& cidr : peer.proxyCidrs) {
                 addCidr(cidr);
             }
+            if (!peer.isSelf) {
+                for (const QString& ep : peer.remoteEndpoints) {
+                    const QString host32 = extractPublicIpv4Slash32(ep);
+                    if (!host32.isEmpty()) {
+                        peerOuterSet.insert(host32);
+                    }
+                }
+            }
         }
     }
 
-    // 2. Active configured profiles: configured proxyCidrs + static virtual IPv4 subnet
+    // 2. Active configured profiles: configured proxyCidrs + static virtual IPv4 subnet + configured peer server IPs
     for (const et::NetworkProfile& prof : profiles) {
         const bool isActiveProfile = prof.desiredEnabled
             || (runtimes.contains(prof.instanceId) && runtimes.value(prof.instanceId).running)
@@ -739,6 +830,9 @@ QStringList SceneEngine::extractDynamicMeshCidrs(
         for (const QString& cidr : prof.proxyCidrs) {
             addCidr(cidr);
         }
+        for (const QString& peerUrl : prof.peers) {
+            addControlOuterIp(peerUrl);
+        }
         if (!prof.dhcp && !prof.ipv4.trimmed().isEmpty()) {
             const int prefix = (prof.networkLength >= 1 && prof.networkLength <= 32) ? prof.networkLength : 24;
             if (prefix == 24) {
@@ -747,6 +841,14 @@ QStringList SceneEngine::extractDynamicMeshCidrs(
                 addCidr(prof.ipv4.trimmed() + QLatin1Char('/') + QString::number(prefix));
             }
         }
+    }
+
+    // Cap runtime-discovered peer outer WAN /32s deterministically to avoid bloating Windows routing table
+    constexpr int kMaxRuntimeOuterPeerCidrs = 32;
+    QStringList sortedPeerOuter = peerOuterSet.values();
+    sortedPeerOuter.sort();
+    for (int i = 0; i < sortedPeerOuter.size() && i < kMaxRuntimeOuterPeerCidrs; ++i) {
+        cidrSet.insert(sortedPeerOuter[i]);
     }
 
     QStringList out = cidrSet.values();

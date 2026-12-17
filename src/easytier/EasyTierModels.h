@@ -137,6 +137,7 @@ struct PeerRuntimeInfo {
     QString natType;
     QString natTypeRaw;
     QStringList proxyCidrs;
+    QStringList remoteEndpoints;
     QString instId;
 
     QVariantMap toVariantMap() const;

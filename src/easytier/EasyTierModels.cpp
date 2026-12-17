@@ -1989,24 +1989,26 @@ EventLogItem parseSingleEventItem(const QJsonValue& elem)
     return item;
 }
 
+QString extractTunnelAddrUrl(const QJsonValue& v)
+{
+    if (v.isString()) {
+        return v.toString().trimmed();
+    }
+    if (v.isObject()) {
+        return v.toObject().value(QStringLiteral("url")).toString().trimmed();
+    }
+    return {};
+}
+
 QString extractTunnelProto(const QJsonObject& tunnelObj)
 {
     QString type = readString(tunnelObj, QStringLiteral("tunnel_type"), QStringLiteral("tunnelType")).trimmed();
     if (type.isEmpty()) {
         return {};
     }
-    auto extractUrl = [](const QJsonValue& v) -> QString {
-        if (v.isString()) {
-            return v.toString();
-        }
-        if (v.isObject()) {
-            return v.toObject().value(QStringLiteral("url")).toString();
-        }
-        return {};
-    };
-    QString addrUrl = extractUrl(fieldValue(tunnelObj, QStringLiteral("local_addr"), QStringLiteral("localAddr")));
+    QString addrUrl = extractTunnelAddrUrl(fieldValue(tunnelObj, QStringLiteral("local_addr"), QStringLiteral("localAddr")));
     if (addrUrl.isEmpty()) {
-        addrUrl = extractUrl(fieldValue(tunnelObj, QStringLiteral("remote_addr"), QStringLiteral("remoteAddr")));
+        addrUrl = extractTunnelAddrUrl(fieldValue(tunnelObj, QStringLiteral("remote_addr"), QStringLiteral("remoteAddr")));
     }
     const bool isIpv6 = addrUrl.contains(QLatin1Char('[')) && addrUrl.contains(QLatin1Char(':'));
     if (isIpv6 && !type.endsWith(QLatin1Char('6'))) {
@@ -2069,8 +2071,25 @@ PeerRuntimeInfo parsePeerRoutePair(const QJsonObject& routeObj, const QJsonObjec
 
     const QJsonValue stunVal = fieldValue(routeObj, QStringLiteral("stun_info"), QStringLiteral("stunInfo"));
     if (stunVal.isObject()) {
-        p.natTypeRaw = extractStunNatRaw(stunVal.toObject());
+        const QJsonObject stunObj = stunVal.toObject();
+        p.natTypeRaw = extractStunNatRaw(stunObj);
         p.natType = natTypeToChinese(p.natTypeRaw);
+        if (!p.isSelf) {
+            const QJsonValue pubIpVal = fieldValue(stunObj, QStringLiteral("public_ip"), QStringLiteral("publicIp"));
+            if (pubIpVal.isArray()) {
+                for (const QJsonValue& item : pubIpVal.toArray()) {
+                    const QString ep = item.toString().trimmed();
+                    if (!ep.isEmpty() && !p.remoteEndpoints.contains(ep)) {
+                        p.remoteEndpoints.append(ep);
+                    }
+                }
+            } else if (pubIpVal.isString()) {
+                const QString ep = pubIpVal.toString().trimmed();
+                if (!ep.isEmpty() && !p.remoteEndpoints.contains(ep)) {
+                    p.remoteEndpoints.append(ep);
+                }
+            }
+        }
     } else {
         p.natType = QStringLiteral("未知");
     }
@@ -2107,9 +2126,17 @@ PeerRuntimeInfo parsePeerRoutePair(const QJsonObject& routeObj, const QJsonObjec
 
             const QJsonValue tunnelVal = connObj.value(QStringLiteral("tunnel"));
             if (tunnelVal.isObject()) {
-                const QString proto = extractTunnelProto(tunnelVal.toObject());
+                const QJsonObject tunnelObj = tunnelVal.toObject();
+                const QString proto = extractTunnelProto(tunnelObj);
                 if (!proto.isEmpty() && !protos.contains(proto)) {
                     protos.append(proto);
+                }
+                if (!p.isSelf) {
+                    const QString remoteAddr = extractTunnelAddrUrl(
+                        fieldValue(tunnelObj, QStringLiteral("remote_addr"), QStringLiteral("remoteAddr")));
+                    if (!remoteAddr.isEmpty() && !p.remoteEndpoints.contains(remoteAddr)) {
+                        p.remoteEndpoints.append(remoteAddr);
+                    }
                 }
             }
 

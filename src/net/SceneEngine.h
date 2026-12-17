@@ -69,7 +69,8 @@ public:
 
     static QStringList extractDynamicMeshCidrs(
         const QList<et::NetworkProfile>& profiles,
-        const QMap<QString, et::NetworkRuntimeInfo>& runtimes);
+        const QMap<QString, et::NetworkRuntimeInfo>& runtimes,
+        const et::RemoteConfigServerSettings& remoteConfig = {});
 
     static mh::AdaptiveSettings toProbeAdaptiveSettings(const UnifiedSceneSettings& cfg);
 

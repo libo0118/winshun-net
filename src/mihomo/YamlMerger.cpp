@@ -115,13 +115,23 @@ QStringList effectiveBypassProcesses(const RuntimeConfigRequest& req)
 
 QStringList effectiveFakeIpFilters(const RuntimeConfigRequest& req)
 {
+    QStringList list;
     if (!req.fakeIpFilters.isEmpty()) {
-        return dedupNonEmpty(req.fakeIpFilters);
+        list = req.fakeIpFilters;
+    } else if (req.easytierCoexist) {
+        list = AdaptiveSettings::defaults().fakeIpFilters;
     }
     if (req.easytierCoexist) {
-        return dedupNonEmpty(AdaptiveSettings::defaults().fakeIpFilters);
+        static const QStringList kStunAndMeshFilters = {
+            QStringLiteral("+.stun.*.*"),
+            QStringLiteral("+.stun.*.*.*"),
+            QStringLiteral("+.stun.*.*.*.*"),
+            QStringLiteral("+.easytier.cn"),
+            QStringLiteral("+.easytier.top"),
+        };
+        list.append(kStunAndMeshFilters);
     }
-    return {};
+    return dedupNonEmpty(list);
 }
 
 QStringList buildBypassRules(const RuntimeConfigRequest& req, bool includeRelayHost)
@@ -193,6 +203,7 @@ QString buildTunBlock(bool enableTun, const QString& tunStack, const QStringList
     lines << QStringLiteral("  auto-route: true");
     lines << QStringLiteral("  auto-detect-interface: true");
     lines << QStringLiteral("  strict-route: false");
+    lines << QStringLiteral("  endpoint-independent-nat: true");
     lines << QStringLiteral("  dns-hijack:");
     lines << QStringLiteral("    - \"any:53\"");
     lines << QStringLiteral("    - \"tcp://any:53\"");

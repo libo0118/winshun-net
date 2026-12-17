@@ -448,6 +448,8 @@ AdaptiveSettings AdaptiveSettings::defaults()
     };
 
     s.bypassProcesses = {
+        QStringLiteral("EasyTierWorker.exe"),
+        QStringLiteral("NetPlugin.exe"),
         QStringLiteral("EasyTierPlugin.exe"),
         QStringLiteral("easytier-core.exe"),
         QStringLiteral("WinShun.exe"),
@@ -464,6 +466,11 @@ AdaptiveSettings AdaptiveSettings::defaults()
         QStringLiteral("ntp.*.com"),
         QStringLiteral("+.msftconnecttest.com"),
         QStringLiteral("+.msftncsi.com"),
+        QStringLiteral("+.stun.*.*"),
+        QStringLiteral("+.stun.*.*.*"),
+        QStringLiteral("+.stun.*.*.*.*"),
+        QStringLiteral("+.easytier.cn"),
+        QStringLiteral("+.easytier.top"),
     };
 
     return s;
