@@ -440,10 +440,18 @@ UnifiedSceneSettings UnifiedSceneSettings::fromVariantMap(const QVariantMap& map
         s.l2RelayMode = normalizeL2Mode(map.value(QStringLiteral("l2RelayMode")).toString());
     }
     if (map.contains(QStringLiteral("probeTimeoutMs"))) {
-        s.probeTimeoutMs = std::clamp(map.value(QStringLiteral("probeTimeoutMs")).toInt(s.probeTimeoutMs), 150, 10000);
+        bool ok = false;
+        const int v = map.value(QStringLiteral("probeTimeoutMs")).toInt(&ok);
+        if (ok) {
+            s.probeTimeoutMs = std::clamp(v, 150, 10000);
+        }
     }
     if (map.contains(QStringLiteral("debounceMs"))) {
-        s.debounceMs = std::clamp(map.value(QStringLiteral("debounceMs")).toInt(s.debounceMs), 200, 15000);
+        bool ok = false;
+        const int v = map.value(QStringLiteral("debounceMs")).toInt(&ok);
+        if (ok) {
+            s.debounceMs = std::clamp(v, 200, 15000);
+        }
     }
 
     if (map.contains(QStringLiteral("anchors"))) {
