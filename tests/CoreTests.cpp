@@ -305,7 +305,13 @@ void testSceneEngineAndDynamicCidrs()
         QMap<QString, et::NetworkRuntimeInfo> runtimes;
         runtimes.insert(activeProf.instanceId, rt);
 
-        const QStringList cidrs = net::SceneEngine::extractDynamicMeshCidrs({activeProf, disabledProf}, runtimes, remoteCfg);
+        const QStringList observedOuter = {
+            QStringLiteral("182.200.225.166"),
+            QStringLiteral("106.12.251.193"),
+            QStringLiteral("198.18.0.14"),
+        };
+        const QStringList cidrs = net::SceneEngine::extractDynamicMeshCidrs(
+            {activeProf, disabledProf}, runtimes, remoteCfg, observedOuter);
         NET_ASSERT_MSG(cidrs.contains(QStringLiteral("10.66.66.0/24")), cidrs.join(QLatin1Char(',')));
         NET_ASSERT_MSG(cidrs.contains(QStringLiteral("192.168.10.0/24")), cidrs.join(QLatin1Char(',')));
         NET_ASSERT_MSG(cidrs.contains(QStringLiteral("10.88.88.0/24")), cidrs.join(QLatin1Char(',')));
@@ -313,6 +319,7 @@ void testSceneEngineAndDynamicCidrs()
         NET_ASSERT_MSG(cidrs.contains(QStringLiteral("123.56.73.217/32")), cidrs.join(QLatin1Char(',')));
         NET_ASSERT_MSG(cidrs.contains(QStringLiteral("182.200.225.166/32")), cidrs.join(QLatin1Char(',')));
         NET_ASSERT_MSG(cidrs.contains(QStringLiteral("39.144.54.56/32")), cidrs.join(QLatin1Char(',')));
+        NET_ASSERT_MSG(cidrs.contains(QStringLiteral("106.12.251.193/32")), cidrs.join(QLatin1Char(',')));
         NET_ASSERT_MSG(!cidrs.contains(QStringLiteral("198.18.0.14/32")), cidrs.join(QLatin1Char(',')));
         NET_ASSERT_MSG(!cidrs.contains(QStringLiteral("192.168.43.1/32")), cidrs.join(QLatin1Char(',')));
         NET_ASSERT_MSG(!cidrs.contains(QStringLiteral("172.31.0.0/16")), cidrs.join(QLatin1Char(',')));

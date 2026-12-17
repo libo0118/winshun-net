@@ -32,6 +32,7 @@ struct ConnectionsSnapshotResult {
     quint64 totalUploadBytes = 0;
     quint64 totalDownloadBytes = 0;
     QList<ConnectionItem> connections;
+    QStringList observedMeshOuterIps;
     QString error;
 };
 

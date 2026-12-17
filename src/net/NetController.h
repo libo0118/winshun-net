@@ -492,6 +492,7 @@ private:
     SceneDecision m_sceneDecision;
     bool m_sceneProbing = false;
     bool m_meshStandby = false;
+    QStringList m_observedMeshOuterCidrs;
     QStringList m_dynamicMeshCidrs;
     QStringList m_appliedDynamicMeshCidrs;
     LegacyDataDetection m_legacyDetection;
@@ -580,6 +581,7 @@ private:
 
     // Timers & QML Engine
     QTimer* m_pollTimer = nullptr;
+    QTimer* m_bgMeshSyncTimer = nullptr;
     QTimer* m_sceneDebounceTimer = nullptr;
     QTimer* m_scenePeriodicTimer = nullptr;
     QTimer* m_uiReleaseTimer = nullptr;

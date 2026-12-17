@@ -274,6 +274,16 @@ NetController::NetController(
         pollTelemetryAsync(false);
     });
 
+    // Lightweight background sync when both local TUN and EasyTier mesh run together while window is hidden
+    m_bgMeshSyncTimer = new QTimer(this);
+    m_bgMeshSyncTimer->setInterval(15000);
+    connect(m_bgMeshSyncTimer, &QTimer::timeout, this, [this]() {
+        if (!m_shuttingDown && m_sceneSettings.autoSyncMeshRoutes
+            && m_proxyCoreRunning && m_meshWorkerRunning) {
+            pollTelemetryAsync(true);
+        }
+    });
+
     m_sceneDebounceTimer = new QTimer(this);
     m_sceneDebounceTimer->setSingleShot(true);
     connect(m_sceneDebounceTimer, &QTimer::timeout, this, [this]() {
@@ -550,6 +560,9 @@ void NetController::beginShutdown()
     if (m_pollTimer) {
         m_pollTimer->stop();
     }
+    if (m_bgMeshSyncTimer) {
+        m_bgMeshSyncTimer->stop();
+    }
     if (m_sceneDebounceTimer) {
         m_sceneDebounceTimer->stop();
     }
@@ -606,6 +619,15 @@ bool NetController::ensureWindow()
         if (!visible && m_pollTimer && m_pollTimer->isActive()) {
             m_pollTimer->stop();
         }
+        if (m_bgMeshSyncTimer) {
+            if (!visible && m_sceneSettings.autoSyncMeshRoutes && m_proxyCoreRunning && m_meshWorkerRunning) {
+                if (!m_bgMeshSyncTimer->isActive()) {
+                    m_bgMeshSyncTimer->start();
+                }
+            } else if (m_bgMeshSyncTimer->isActive()) {
+                m_bgMeshSyncTimer->stop();
+            }
+        }
     });
     return true;
 }
@@ -661,6 +683,9 @@ void NetController::showWindow()
     }
     if (m_pollTimer && !m_pollTimer->isActive()) {
         m_pollTimer->start();
+    }
+    if (m_bgMeshSyncTimer && m_bgMeshSyncTimer->isActive()) {
+        m_bgMeshSyncTimer->stop();
     }
     pollTelemetryAsync(true);
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
@@ -865,6 +890,11 @@ void NetController::hideWindow()
     if (m_pollTimer) {
         m_pollTimer->stop();
     }
+    if (m_bgMeshSyncTimer && m_sceneSettings.autoSyncMeshRoutes && m_proxyCoreRunning && m_meshWorkerRunning) {
+        if (!m_bgMeshSyncTimer->isActive()) {
+            m_bgMeshSyncTimer->start();
+        }
+    }
     if (m_window) {
         m_window->hide();
     }
@@ -1016,7 +1046,8 @@ void NetController::loadAllState()
     }
 
     // 7. Compute initial dynamic mesh CIDRs from configured profiles & remote config server
-    m_dynamicMeshCidrs = SceneEngine::extractDynamicMeshCidrs(m_networks, m_meshRuntimes, m_remoteConfig);
+    m_dynamicMeshCidrs = SceneEngine::extractDynamicMeshCidrs(
+        m_networks, m_meshRuntimes, m_remoteConfig, m_observedMeshOuterCidrs);
 
     // 8. Passive legacy plugin files check (no process scan on startup)
     m_legacyDetection = MigrationHelper::detect(m_dataDir, false);
@@ -1182,14 +1213,31 @@ void NetController::evaluateSceneAsync(bool notifyOnChange, bool forceProbe)
                     }
                 }
             });
-            // When mesh is active alongside local TUN, do one delayed route-sync poll
-            // even if the window stays hidden so newly discovered peer WAN IPs bypass TUN.
+            // When mesh is active alongside local TUN, run staggered route-sync polls
+            // (+5s & +15s) and keep the lightweight 15s background sync timer active
+            // while hidden so any STUN/peer WAN IP observed in Meta TUN is immediately excluded.
             if (!nextDecision.meshShouldStandby && self->m_sceneSettings.autoSyncMeshRoutes) {
                 QTimer::singleShot(5000, self.data(), [self]() {
                     if (self && !self->m_shuttingDown && !self->m_meshStandby) {
                         self->pollTelemetryAsync(true);
                     }
                 });
+                QTimer::singleShot(15000, self.data(), [self]() {
+                    if (self && !self->m_shuttingDown && !self->m_meshStandby) {
+                        self->pollTelemetryAsync(true);
+                    }
+                });
+            }
+            if (self->m_bgMeshSyncTimer) {
+                const bool needBgSync = !nextDecision.meshShouldStandby
+                    && self->m_sceneSettings.autoSyncMeshRoutes
+                    && self->m_proxyCoreRunning
+                    && (!self->m_window || !self->m_window->isVisible());
+                if (needBgSync && !self->m_bgMeshSyncTimer->isActive()) {
+                    self->m_bgMeshSyncTimer->start();
+                } else if (!needBgSync && self->m_bgMeshSyncTimer->isActive()) {
+                    self->m_bgMeshSyncTimer->stop();
+                }
             }
         }, Qt::QueuedConnection);
     }, false);
@@ -1242,7 +1290,8 @@ void NetController::applySceneDecisionOnWorker(const SceneDecision& decision, bo
 
 void NetController::syncDynamicMeshRoutesIfChanged(bool allowReload)
 {
-    const QStringList nextCidrs = SceneEngine::extractDynamicMeshCidrs(m_networks, m_meshRuntimes, m_remoteConfig);
+    const QStringList nextCidrs = SceneEngine::extractDynamicMeshCidrs(
+        m_networks, m_meshRuntimes, m_remoteConfig, m_observedMeshOuterCidrs);
     if (nextCidrs == m_dynamicMeshCidrs) {
         return;
     }
@@ -1327,16 +1376,18 @@ void NetController::pollTelemetryAsync(bool forceProxyRefresh)
             }
         }
 
-        if (wantConns) {
+        if (wantConns || (wantMesh && localCoreRunning && m_sceneSettings.autoSyncMeshRoutes)) {
             if (localCoreRunning) {
                 connsRes = m_proxyApi.getConnections();
                 fetchedConns = true;
                 connsSourceKey = QStringLiteral("local");
-                QString m;
-                if (m_proxyApi.getMode(&m)) {
-                    remoteModeStr = m;
+                if (wantConns) {
+                    QString m;
+                    if (m_proxyApi.getMode(&m)) {
+                        remoteModeStr = m;
+                    }
                 }
-            } else if (gw.valid) {
+            } else if (gw.valid && wantConns) {
                 mh::MihomoApiClient sideApi;
                 sideApi.configure(gw.host, gw.apiPort, gw.secret);
                 connsRes = sideApi.getConnections();
@@ -1384,7 +1435,7 @@ void NetController::pollTelemetryAsync(bool forceProxyRefresh)
         QMetaObject::invokeMethod(this, [self, uiMb, proxyMb,
             fetchedGwProxies, gwProxiesRes, gw,
             fetchedLocalProxies, localProxiesRes,
-            fetchedConns, connsRes, connsSourceKey, remoteModeStr,
+            fetchedConns, wantConns, connsRes, connsSourceKey, remoteModeStr,
             fetchedMesh, meshRuntimes, meshRunning, meshPid, meshMb, meshFfi, meshErr, meshRemoteConn]() {
             if (!self) {
                 return;
@@ -1427,41 +1478,53 @@ void NetController::pollTelemetryAsync(bool forceProxyRefresh)
                 self->rebuildDisplayedProxies();
             }
 
+            bool observedOuterUpdated = false;
             if (fetchedConns && connsRes.ok) {
-                self->m_allConnections = connsRes.connections;
-                self->rebuildFilteredConnections();
-                self->m_totalUpBytes = connsRes.totalUploadBytes;
-                self->m_totalDownBytes = connsRes.totalDownloadBytes;
+                if (!connsRes.observedMeshOuterIps.isEmpty() && connsSourceKey == QLatin1String("local")) {
+                    QStringList mergedOuter = self->m_observedMeshOuterCidrs;
+                    mergedOuter.append(connsRes.observedMeshOuterIps);
+                    const QStringList normalized = SceneEngine::normalizeOuterIpv4Cidrs(mergedOuter, 32);
+                    if (normalized != self->m_observedMeshOuterCidrs) {
+                        self->m_observedMeshOuterCidrs = normalized;
+                        observedOuterUpdated = true;
+                    }
+                }
+                if (wantConns) {
+                    self->m_allConnections = connsRes.connections;
+                    self->rebuildFilteredConnections();
+                    self->m_totalUpBytes = connsRes.totalUploadBytes;
+                    self->m_totalDownBytes = connsRes.totalDownloadBytes;
 
-                const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
-                if (self->m_prevSampleEpochMs > 0
-                    && self->m_prevSampleSourceKey == connsSourceKey
-                    && (nowMs - self->m_prevSampleEpochMs) >= 200
-                    && connsRes.totalUploadBytes >= self->m_prevSampleUpTotal
-                    && connsRes.totalDownloadBytes >= self->m_prevSampleDownTotal) {
-                    const double dt = static_cast<double>(nowMs - self->m_prevSampleEpochMs) / 1000.0;
-                    self->m_lastUpSpeed = static_cast<quint64>(
-                        static_cast<double>(connsRes.totalUploadBytes - self->m_prevSampleUpTotal) / dt);
-                    self->m_lastDownSpeed = static_cast<quint64>(
-                        static_cast<double>(connsRes.totalDownloadBytes - self->m_prevSampleDownTotal) / dt);
-                } else {
-                    self->m_lastUpSpeed = 0;
-                    self->m_lastDownSpeed = 0;
-                }
-                self->m_prevSampleUpTotal = connsRes.totalUploadBytes;
-                self->m_prevSampleDownTotal = connsRes.totalDownloadBytes;
-                self->m_prevSampleEpochMs = nowMs;
-                self->m_prevSampleSourceKey = connsSourceKey;
+                    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+                    if (self->m_prevSampleEpochMs > 0
+                        && self->m_prevSampleSourceKey == connsSourceKey
+                        && (nowMs - self->m_prevSampleEpochMs) >= 200
+                        && connsRes.totalUploadBytes >= self->m_prevSampleUpTotal
+                        && connsRes.totalDownloadBytes >= self->m_prevSampleDownTotal) {
+                        const double dt = static_cast<double>(nowMs - self->m_prevSampleEpochMs) / 1000.0;
+                        self->m_lastUpSpeed = static_cast<quint64>(
+                            static_cast<double>(connsRes.totalUploadBytes - self->m_prevSampleUpTotal) / dt);
+                        self->m_lastDownSpeed = static_cast<quint64>(
+                            static_cast<double>(connsRes.totalDownloadBytes - self->m_prevSampleDownTotal) / dt);
+                    } else {
+                        self->m_lastUpSpeed = 0;
+                        self->m_lastDownSpeed = 0;
+                    }
+                    self->m_prevSampleUpTotal = connsRes.totalUploadBytes;
+                    self->m_prevSampleDownTotal = connsRes.totalDownloadBytes;
+                    self->m_prevSampleEpochMs = nowMs;
+                    self->m_prevSampleSourceKey = connsSourceKey;
 
-                self->m_upHistory.append(static_cast<double>(self->m_lastUpSpeed));
-                self->m_downHistory.append(static_cast<double>(self->m_lastDownSpeed));
-                while (self->m_upHistory.size() > 30) {
-                    self->m_upHistory.removeFirst();
+                    self->m_upHistory.append(static_cast<double>(self->m_lastUpSpeed));
+                    self->m_downHistory.append(static_cast<double>(self->m_lastDownSpeed));
+                    while (self->m_upHistory.size() > 30) {
+                        self->m_upHistory.removeFirst();
+                    }
+                    while (self->m_downHistory.size() > 30) {
+                        self->m_downHistory.removeFirst();
+                    }
+                    emit self->connectionsChanged();
                 }
-                while (self->m_downHistory.size() > 30) {
-                    self->m_downHistory.removeFirst();
-                }
-                emit self->connectionsChanged();
             }
 
             if (!remoteModeStr.isEmpty() && self->m_proxySettings.proxyMode != remoteModeStr) {
@@ -1473,6 +1536,9 @@ void NetController::pollTelemetryAsync(bool forceProxyRefresh)
                 self->applyMeshRuntimeSnapshot(
                     meshRuntimes, meshRunning, meshPid, meshMb, meshFfi, meshErr, meshRemoteConn);
             } else {
+                if (observedOuterUpdated) {
+                    self->syncDynamicMeshRoutesIfChanged(true);
+                }
                 emit self->telemetryChanged();
             }
 

@@ -67,10 +67,15 @@ public:
         const UnifiedSceneSettings& cfg,
         const mh::NetworkEnvironmentSnapshot& env);
 
+    static QStringList normalizeOuterIpv4Cidrs(
+        const QStringList& rawIpsOrUrls,
+        int maxCount = 32);
+
     static QStringList extractDynamicMeshCidrs(
         const QList<et::NetworkProfile>& profiles,
         const QMap<QString, et::NetworkRuntimeInfo>& runtimes,
-        const et::RemoteConfigServerSettings& remoteConfig = {});
+        const et::RemoteConfigServerSettings& remoteConfig = {},
+        const QStringList& observedOuterCidrs = {});
 
     static mh::AdaptiveSettings toProbeAdaptiveSettings(const UnifiedSceneSettings& cfg);
 

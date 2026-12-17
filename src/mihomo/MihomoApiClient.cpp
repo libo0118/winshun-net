@@ -1014,10 +1014,36 @@ ConnectionsSnapshotResult MihomoApiClient::getConnections() const
     const QJsonArray arr = root.value(QStringLiteral("connections")).toArray();
     const qsizetype limit = std::min<qsizetype>(arr.size(), 100);
     result.connections.reserve(limit);
+    QSet<QString> seenMeshIps;
 
-    for (qsizetype i = 0; i < limit; ++i) {
+    for (qsizetype i = 0; i < arr.size(); ++i) {
         const QJsonObject c = arr.at(i).toObject();
         const QJsonObject meta = c.value(QStringLiteral("metadata")).toObject();
+
+        QString procName = meta.value(QStringLiteral("process")).toString().trimmed();
+        if (procName.isEmpty()) {
+            const QString procPath = meta.value(QStringLiteral("processPath")).toString().trimmed();
+            if (!procPath.isEmpty()) {
+                procName = QFileInfo(procPath).fileName();
+            }
+        }
+        const QString procLower = procName.toLower();
+        if (procLower == QLatin1String("easytierworker.exe")
+            || procLower == QLatin1String("easytierplugin.exe")
+            || procLower == QLatin1String("easytier-core.exe")) {
+            QString dstIp = meta.value(QStringLiteral("destinationIP")).toString().trimmed();
+            if (dstIp.isEmpty()) {
+                dstIp = meta.value(QStringLiteral("host")).toString().trimmed();
+            }
+            if (!dstIp.isEmpty() && !seenMeshIps.contains(dstIp)) {
+                seenMeshIps.insert(dstIp);
+                result.observedMeshOuterIps.append(dstIp);
+            }
+        }
+
+        if (i >= limit) {
+            continue;
+        }
 
         ConnectionItem item;
         item.id = c.value(QStringLiteral("id")).toString();
@@ -1057,13 +1083,7 @@ ConnectionsSnapshotResult MihomoApiClient::getConnections() const
         }
         item.chains = chainList.join(QStringLiteral(" -> "));
 
-        item.processName = meta.value(QStringLiteral("process")).toString().trimmed();
-        if (item.processName.isEmpty()) {
-            const QString procPath = meta.value(QStringLiteral("processPath")).toString().trimmed();
-            if (!procPath.isEmpty()) {
-                item.processName = QFileInfo(procPath).fileName();
-            }
-        }
+        item.processName = procName;
 
         item.uploadBytes = static_cast<quint64>(std::max<qint64>(0, c.value(QStringLiteral("upload")).toInteger(0)));
         item.downloadBytes = static_cast<quint64>(std::max<qint64>(0, c.value(QStringLiteral("download")).toInteger(0)));

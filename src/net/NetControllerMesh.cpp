@@ -440,6 +440,7 @@ void NetController::stopMeshForStandbyOnWorker(bool notifyUser)
     QMetaObject::invokeMethod(this, [this, notifyUser, wasRunning]() {
         m_meshStandby = true;
         m_meshRuntimes.clear();
+        m_observedMeshOuterCidrs.clear();
         m_meshWorkerRunning = false;
         m_meshWorkerPid = 0;
         m_meshMemoryMb = 0.0;

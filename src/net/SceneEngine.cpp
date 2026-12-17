@@ -759,10 +759,30 @@ QString extractPublicIpv4Slash32(const QString& rawUrlOrIp)
     return QStringLiteral("%1.%2.%3.%4/32").arg(o[0]).arg(o[1]).arg(o[2]).arg(o[3]);
 }
 
+QStringList SceneEngine::normalizeOuterIpv4Cidrs(
+    const QStringList& rawIpsOrUrls,
+    int maxCount)
+{
+    QSet<QString> uniqueSet;
+    for (const QString& raw : rawIpsOrUrls) {
+        const QString host32 = extractPublicIpv4Slash32(raw);
+        if (!host32.isEmpty()) {
+            uniqueSet.insert(host32);
+        }
+    }
+    QStringList sorted = uniqueSet.values();
+    sorted.sort();
+    if (maxCount >= 0 && sorted.size() > maxCount) {
+        sorted = sorted.mid(0, maxCount);
+    }
+    return sorted;
+}
+
 QStringList SceneEngine::extractDynamicMeshCidrs(
     const QList<et::NetworkProfile>& profiles,
     const QMap<QString, et::NetworkRuntimeInfo>& runtimes,
-    const et::RemoteConfigServerSettings& remoteConfig)
+    const et::RemoteConfigServerSettings& remoteConfig,
+    const QStringList& observedOuterCidrs)
 {
     QSet<QString> cidrSet;
     QSet<QString> peerOuterSet;
@@ -846,7 +866,13 @@ QStringList SceneEngine::extractDynamicMeshCidrs(
         }
     }
 
-    // Cap runtime-discovered peer outer WAN /32s deterministically to avoid bloating Windows routing table
+    // Cap runtime-discovered peer/observed outer WAN /32s deterministically to avoid bloating Windows routing table
+    for (const QString& obs : observedOuterCidrs) {
+        const QString host32 = extractPublicIpv4Slash32(obs);
+        if (!host32.isEmpty()) {
+            peerOuterSet.insert(host32);
+        }
+    }
     constexpr int kMaxRuntimeOuterPeerCidrs = 32;
     QStringList sortedPeerOuter = peerOuterSet.values();
     sortedPeerOuter.sort();
