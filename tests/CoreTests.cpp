@@ -76,18 +76,20 @@ void testUnifiedTheme()
     NET_ASSERT(theme.accent() == QColor(QStringLiteral("#FF4E8CFF")));
     NET_ASSERT(theme.meshAccent() == QColor(QStringLiteral("#FF2DD4BF")));
     NET_ASSERT(theme.meshAccentText() == QColor(QStringLiteral("#FF062A27")));
+    NET_ASSERT(theme.cardBorder().isValid() && theme.cardBorder().alpha() > 0);
 
     // Light theme: FlClash 4-level neutral surfaces + Ocean Blue (proxy) + Emerald Teal (mesh)
     theme.updateFromAppearance(QStringLiteral("zh"), QStringLiteral("light"), QJsonObject{});
     NET_ASSERT(!theme.dark());
-    NET_ASSERT(theme.page() == QColor(QStringLiteral("#FFECEEF2")));
-    NET_ASSERT(theme.sidebarBackground() == QColor(QStringLiteral("#FFE4E7EC")));
-    NET_ASSERT(theme.surface() == QColor(QStringLiteral("#FFFAFBFD")));
-    NET_ASSERT(theme.cardSurface() == QColor(QStringLiteral("#FFF0F2F6")));
-    NET_ASSERT(theme.insetSurface() == QColor(QStringLiteral("#FFE5E8EE")));
+    NET_ASSERT(theme.page() == QColor(QStringLiteral("#FFEDF0F5")));
+    NET_ASSERT(theme.sidebarBackground() == QColor(QStringLiteral("#FFE4E8F0")));
+    NET_ASSERT(theme.surface() == QColor(QStringLiteral("#FFFFFFFF")));
+    NET_ASSERT(theme.cardSurface() == QColor(QStringLiteral("#FFF2F5F9")));
+    NET_ASSERT(theme.insetSurface() == QColor(QStringLiteral("#FFE6EBF2")));
     NET_ASSERT(theme.accent() == QColor(QStringLiteral("#FF1D68F5")));
     NET_ASSERT(theme.meshAccent() == QColor(QStringLiteral("#FF0D9488")));
     NET_ASSERT(theme.meshAccentText() == QColor(QStringLiteral("#FFFFFFFF")));
+    NET_ASSERT(theme.cardBorder().isValid() && theme.cardBorder().alpha() > 0);
 
     // Typography & shared FlClash tokens
     NET_ASSERT(theme.fontSizeCaption() >= 12);

@@ -9,6 +9,18 @@ Item {
     property string selectedConnId: ""
     property var selectedConn: null
 
+    readonly property bool hasProcessNames: {
+        const _cnt = controller.proxyConnectionsCount
+        const m = controller.connectionModel
+        if (!m || m.count <= 0) return false
+        const sample = Math.min(m.count, 16)
+        for (let i = 0; i < sample; ++i) {
+            const p = String(m.data(m.index(i, 0), 262) || "").trim()
+            if (p.length > 0 && p !== "-") return true
+        }
+        return false
+    }
+
     function focusSearch() {
         searchOpen = true
         searchField.forceActiveFocus()
@@ -85,7 +97,6 @@ Item {
                     text: String(controller.proxyConnectionsCount)
                     color: theme.faint
                     font.pixelSize: theme.fontSizeSmall
-                    font.family: "Consolas"
                 }
 
                 Item { Layout.fillWidth: true }
@@ -179,6 +190,7 @@ Item {
                         spacing: 8
 
                         Text {
+                            visible: connRoot.hasProcessNames
                             Layout.preferredWidth: 106
                             text: "进程"
                             color: theme.faint
@@ -195,7 +207,7 @@ Item {
                         }
 
                         Text {
-                            Layout.preferredWidth: 106
+                            Layout.preferredWidth: connRoot.hasProcessNames ? 106 : 132
                             text: "链路"
                             color: theme.faint
                             font.pixelSize: theme.fontSizeCaption
@@ -290,6 +302,7 @@ Item {
                                     spacing: 8
 
                                     Text {
+                                        visible: connRoot.hasProcessNames
                                         Layout.preferredWidth: 106
                                         text: connRow.processName || "-"
                                         color: connRow.isSelected ? theme.accent : theme.text
@@ -303,12 +316,11 @@ Item {
                                         text: connRow.host || "-"
                                         color: theme.text
                                         font.pixelSize: theme.fontSizeCaption
-                                        font.family: "Consolas"
                                         elide: Text.ElideRight
                                     }
 
                                     Text {
-                                        Layout.preferredWidth: 106
+                                        Layout.preferredWidth: connRoot.hasProcessNames ? 106 : 132
                                         text: connRow.chains || "-"
                                         color: connRow.isMeshChain ? theme.meshAccent : theme.subtext
                                         font.pixelSize: theme.fontSizeCaption
@@ -322,7 +334,6 @@ Item {
                                         text: connRow.downloadText || "0 B"
                                         color: theme.subtext
                                         font.pixelSize: theme.fontSizeCaption
-                                        font.family: "Consolas"
                                         elide: Text.ElideRight
                                     }
                                 }
@@ -397,7 +408,11 @@ Item {
 
                         Text {
                             Layout.fillWidth: true
-                            text: connRoot.selectedConn ? connRoot.selectedConn.processName : ""
+                            text: connRoot.selectedConn
+                                ? ((connRoot.selectedConn.processName && connRoot.selectedConn.processName !== "-")
+                                    ? connRoot.selectedConn.processName
+                                    : connRoot.selectedConn.host)
+                                : ""
                             color: theme.text
                             font.pixelSize: theme.fontSizeSection
                             font.weight: Font.Bold
@@ -451,7 +466,6 @@ Item {
                                 text: connRoot.selectedConn ? connRoot.selectedConn.host : "-"
                                 color: theme.text
                                 font.pixelSize: theme.fontSizeSmall
-                                font.family: "Consolas"
                                 wrapMode: Text.WrapAnywhere
                             }
                         }
@@ -505,7 +519,6 @@ Item {
                                     : "-"
                                 color: theme.text
                                 font.pixelSize: theme.fontSizeSmall
-                                font.family: "Consolas"
                             }
                         }
 
@@ -522,7 +535,6 @@ Item {
                                 text: connRoot.selectedConn ? connRoot.selectedConn.startTime : "-"
                                 color: theme.subtext
                                 font.pixelSize: theme.fontSizeCaption
-                                font.family: "Consolas"
                                 elide: Text.ElideRight
                             }
                         }

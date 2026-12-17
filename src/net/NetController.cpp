@@ -35,12 +35,43 @@
 #endif
 #include <windows.h>
 #include <dwmapi.h>
+#include <psapi.h>
 
 #include <algorithm>
 #include <vector>
 
 namespace net {
 namespace {
+
+quint64 processPrivateUsageBytes(HANDLE hProcess)
+{
+    if (!hProcess) {
+        return 0;
+    }
+    PROCESS_MEMORY_COUNTERS_EX pmc{};
+    pmc.cb = sizeof(pmc);
+    if (::K32GetProcessMemoryInfo(hProcess, reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pmc), sizeof(pmc))) {
+        if (pmc.PrivateUsage > 0) {
+            return static_cast<quint64>(pmc.PrivateUsage);
+        }
+        return static_cast<quint64>(pmc.WorkingSetSize);
+    }
+    return 0;
+}
+
+quint64 pidPrivateUsageBytes(quint32 pid)
+{
+    if (pid == 0) {
+        return 0;
+    }
+    HANDLE hProc = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
+    if (!hProc) {
+        return 0;
+    }
+    const quint64 bytes = processPrivateUsageBytes(hProc);
+    ::CloseHandle(hProc);
+    return bytes;
+}
 
 bool isProcessElevated()
 {
@@ -563,6 +594,12 @@ void NetController::showWindow()
         m_pollTimer->start();
     }
     pollTelemetryAsync(true);
+    const QPointer<NetController> self(this);
+    QTimer::singleShot(900, this, [self]() {
+        if (self && !self->m_shuttingDown && self->m_window && self->m_window->isVisible()) {
+            self->pollTelemetryAsync(false);
+        }
+    });
 }
 
 void NetController::hideWindow()
@@ -979,11 +1016,15 @@ void NetController::pollTelemetryAsync(bool forceProxyRefresh)
     const QPointer<NetController> self(this);
 
     enqueueTask([this, self, localCoreRunning, runtimeKind, gw, effectiveSrc, wantProxies, wantConns, wantMesh]() {
-        // 1. Memory telemetry (always cheap)
-        const double uiMb = static_cast<double>(mh::currentProcessWorkingSetBytes()) / (1024.0 * 1024.0);
-        const double proxyMb = m_proxyProcess.isRunning()
-            ? (static_cast<double>(m_proxyProcess.workingSetBytes()) / (1024.0 * 1024.0))
-            : 0.0;
+        // 1. Memory telemetry (PrivateUsage matches Task Manager private working set)
+        const quint64 uiBytes = processPrivateUsageBytes(::GetCurrentProcess());
+        const double uiMb = static_cast<double>(uiBytes > 0 ? uiBytes : mh::currentProcessWorkingSetBytes()) / (1024.0 * 1024.0);
+        double proxyMb = 0.0;
+        if (m_proxyProcess.isRunning()) {
+            const quint64 priv = pidPrivateUsageBytes(m_proxyProcess.processId());
+            const quint64 bytes = (priv > 0) ? priv : m_proxyProcess.workingSetBytes();
+            proxyMb = static_cast<double>(bytes) / (1024.0 * 1024.0);
+        }
 
         // 2. Proxy API polling (non-blocking: /proxies -> /connections -> /configs)
         bool fetchedGwProxies = false;

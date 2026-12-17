@@ -202,7 +202,7 @@ int main(int argc, char* argv[])
     QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("NetPlugin"));
     QCoreApplication::setOrganizationName(QStringLiteral("libo0118"));
-    QCoreApplication::setApplicationVersion(QStringLiteral("1.0.0"));
+    QCoreApplication::setApplicationVersion(QStringLiteral("1.0.1"));
     app.setWindowIcon(QIcon(QStringLiteral(":/net/icon.png")));
     app.setQuitOnLastWindowClosed(standalone);
 

@@ -155,7 +155,6 @@ Popup {
                         text: portalPopup.vpnTypeText + (portalPopup.listenerText.length > 0 ? (" · " + portalPopup.listenerText) : "")
                         color: theme.subtext
                         font.pixelSize: theme.fontSizeCaption
-                        font.family: "Consolas"
                         elide: Text.ElideRight
                         Layout.fillWidth: true
                     }
@@ -260,7 +259,6 @@ Popup {
                             text: portalPopup.listenerText.length > 0 ? ("监听：" + portalPopup.listenerText) : "已就绪"
                             color: theme.text
                             font.pixelSize: theme.fontSizeSmall
-                            font.family: "Consolas"
                             elide: Text.ElideRight
                         }
 
@@ -381,7 +379,6 @@ Popup {
                                             text: String(clientRow.modelData.virtualIp || clientRow.modelData.tunnelIp || "")
                                             color: theme.subtext
                                             font.pixelSize: theme.fontSizeCaption
-                                            font.family: "Consolas"
                                             elide: Text.ElideRight
                                         }
 
@@ -391,7 +388,6 @@ Popup {
                                             text: String(clientRow.modelData.endpoint || "")
                                             color: theme.faint
                                             font.pixelSize: theme.fontSizeCaption
-                                            font.family: "Consolas"
                                             elide: Text.ElideMiddle
                                         }
                                     }

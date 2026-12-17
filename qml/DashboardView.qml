@@ -14,20 +14,44 @@ Item {
     readonly property var meshProf: controller.selectedProfile || ({})
     readonly property var proxyCfg: controller.proxySettings || ({})
     readonly property int mixedPortNum: Number(proxyCfg.mixedPort) > 0 ? Number(proxyCfg.mixedPort) : 7890
+
+    readonly property bool isProxyL1: controller.proxyTier === "L1" && !controller.proxyProcessRunning
+    readonly property bool isMeshStandbyIdle: controller.meshStandby && controller.meshRunningCount === 0
+    readonly property bool meshActive: controller.meshRunningCount > 0 && !controller.meshStandby
+
     readonly property string meshVirtualIp: String(meshRt.virtualIpv4 || meshProf.ipv4 || "").trim()
     readonly property string meshNatType: String(meshRt.natType || "").trim()
-    readonly property string meshInstName: String(meshProf.instanceName || meshRt.instanceName || "").trim()
-    readonly property bool meshActive: controller.meshRunningCount > 0 && !controller.meshStandby
+    readonly property string meshInstName: String(controller.meshDisplayName || meshProf.instanceName || meshRt.instanceName || "").trim()
+    readonly property string gatewayHostDisplay: {
+        const mh = String(controller.matchedGatewayHost || "").trim()
+        if (mh.length > 0) return mh
+        const gw = String(controller.gatewayIpText || "").trim()
+        return gw.length > 0 ? gw : "--"
+    }
     readonly property int meshPeerTotal: {
         const _rt = controller.selectedRuntime
         return controller.peerModel ? controller.peerModel.totalCount : 0
     }
     readonly property var meshCidrsList: Array.isArray(controller.dynamicMeshCidrs) ? controller.dynamicMeshCidrs : []
 
-    readonly property real memTotalSafe: Math.max(1.0, Number(controller.totalMemoryMb) || 0.0)
-    readonly property real memUiRatio: Math.max(0.0, Math.min(1.0, (Number(controller.uiMemoryMb) || 0.0) / memTotalSafe))
-    readonly property real memProxyRatio: Math.max(0.0, Math.min(1.0 - memUiRatio, (Number(controller.proxyMemoryMb) || 0.0) / memTotalSafe))
-    readonly property real memMeshRatio: Math.max(0.0, Math.min(1.0 - memUiRatio - memProxyRatio, (Number(controller.meshMemoryMb) || 0.0) / memTotalSafe))
+    // Proportional memory bar scaled against a realistic headroom cap (never dead-full gray bar)
+    readonly property real memBarCap: Math.max(120.0, (Number(controller.totalMemoryMb) || 0.0) * 1.35)
+    readonly property real memUiRatio: Math.max(0.0, Math.min(1.0, (Number(controller.uiMemoryMb) || 0.0) / memBarCap))
+    readonly property real memProxyRatio: Math.max(0.0, Math.min(1.0 - memUiRatio, (Number(controller.proxyMemoryMb) || 0.0) / memBarCap))
+    readonly property real memMeshRatio: Math.max(0.0, Math.min(1.0 - memUiRatio - memProxyRatio, (Number(controller.meshMemoryMb) || 0.0) / memBarCap))
+
+    // Detect if live connections carry process names (L1 side-router has no local process names)
+    readonly property bool connListHasProcess: {
+        const _cnt = controller.proxyConnectionsCount
+        const m = controller.connectionModel
+        if (!m || m.count <= 0) return false
+        const sample = Math.min(m.count, 16)
+        for (let i = 0; i < sample; ++i) {
+            const p = String(m.data(m.index(i, 0), 262) || "").trim()
+            if (p.length > 0 && p !== "-") return true
+        }
+        return false
+    }
 
     readonly property int gap: 12
     readonly property int padH: 22
@@ -96,7 +120,19 @@ Item {
         return false
     }
 
-    function togglePrimaryMesh() {
+    function handleProxyHeroFab() {
+        if (isProxyL1) {
+            controller.setSceneOverride("proxy_only")
+        } else {
+            controller.toggleProxy()
+        }
+    }
+
+    function handleMeshHeroFab() {
+        if (controller.meshStandby && !meshActive) {
+            controller.setSceneOverride("mesh_only")
+            return
+        }
         if (controller.meshRunningCount > 0) {
             if (controller.selectedInstanceId.length > 0 && Boolean(meshRt.running)) {
                 controller.toggleNetwork(controller.selectedInstanceId, false)
@@ -146,6 +182,8 @@ Item {
                     radius: theme.rounded ? 17 : 0
                     color: scenePillMouse.containsMouse || scenePopup.visible
                         ? theme.insetSurface : theme.surface
+                    border.width: 1
+                    border.color: theme.cardBorder
                     Behavior on color { ColorAnimation { duration: 90 } }
 
                     Row {
@@ -250,7 +288,7 @@ Item {
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 20
-                        anchors.rightMargin: 18
+                        anchors.rightMargin: 16
                         anchors.topMargin: 15
                         anchors.bottomMargin: 15
                         spacing: 12
@@ -260,9 +298,10 @@ Item {
                             Layout.fillHeight: true
                             spacing: 6
 
+                            // Top Status Row: Icon + Label + Tier Badge + Inline Delay Pill
                             RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 8
+                                spacing: 7
 
                                 NetIcon {
                                     name: "shield"
@@ -283,38 +322,35 @@ Item {
                                     bgColor: theme.cardSurface
                                     textColor: theme.text
                                     boldText: true
-                                    maxLabelWidth: 130
+                                    maxLabelWidth: 126
+                                }
+
+                                UiControls.NetBadge {
+                                    visible: controller.activeProxyDelayMs > 0
+                                    labelText: controller.activeProxyDelayMs + " ms"
+                                    bgColor: theme.withAlpha(dashRoot.latencyColor(controller.activeProxyDelayMs), theme.dark ? 0.20 : 0.13)
+                                    textColor: dashRoot.latencyColor(controller.activeProxyDelayMs)
+                                    boldText: true
+                                    compact: true
                                 }
                             }
 
-                            RowLayout {
+                            // Main Headline: Real Recursive Landing Node
+                            Text {
                                 Layout.fillWidth: true
                                 Layout.topMargin: 2
-                                spacing: 8
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: controller.activeProxyNode.length > 0
-                                        ? controller.activeProxyNode
-                                        : (controller.proxyTier === "L1" ? "旁路由接管" : (controller.proxyRunning ? "代理运行中" : "已暂停"))
-                                    color: theme.text
-                                    font.pixelSize: theme.fontSizeHero
-                                    font.weight: Font.Bold
-                                    elide: Text.ElideRight
-                                }
-
-                                Text {
-                                    visible: controller.activeProxyDelayMs > 0
-                                    text: controller.activeProxyDelayMs + " ms"
-                                    color: dashRoot.latencyColor(controller.activeProxyDelayMs)
-                                    font.pixelSize: theme.fontSizeSmall
-                                    font.weight: Font.Bold
-                                    font.family: "Consolas"
-                                }
+                                text: controller.activeProxyNode.length > 0
+                                    ? controller.activeProxyNode
+                                    : (dashRoot.isProxyL1 ? "旁路由接管" : (controller.proxyRunning ? "代理运行中" : "已暂停"))
+                                color: theme.text
+                                font.pixelSize: 24
+                                font.weight: Font.Bold
+                                elide: Text.ElideRight
                             }
 
                             Item { Layout.fillHeight: true }
 
+                            // Bottom 2-Column Metadata (Smart L1 vs L3)
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 18
@@ -323,13 +359,15 @@ Item {
                                     Layout.fillWidth: true
                                     spacing: 2
                                     Text {
-                                        text: "配置 · 端口"
+                                        text: dashRoot.isProxyL1 ? "旁路由" : "配置 · 端口"
                                         color: theme.faint
                                         font.pixelSize: theme.fontSizeCaption
                                     }
                                     Text {
                                         Layout.fillWidth: true
-                                        text: (controller.activeProfileName || "未选配置") + " · :" + dashRoot.mixedPortNum
+                                        text: dashRoot.isProxyL1
+                                            ? dashRoot.gatewayHostDisplay
+                                            : ((controller.activeProfileName || "未选配置") + " :" + dashRoot.mixedPortNum)
                                         color: theme.text
                                         font.pixelSize: theme.fontSizeSmall
                                         font.weight: Font.Bold
@@ -340,16 +378,17 @@ Item {
                                 ColumnLayout {
                                     spacing: 2
                                     Text {
-                                        text: "运行时长"
+                                        text: dashRoot.isProxyL1 ? "本机内核" : "运行时长"
                                         color: theme.faint
                                         font.pixelSize: theme.fontSizeCaption
                                     }
                                     Text {
-                                        text: controller.proxyUptimeText || "00:00:00"
-                                        color: theme.text
+                                        text: dashRoot.isProxyL1
+                                            ? "已待机 (0 MB)"
+                                            : (controller.proxyUptimeText || "00:00:00")
+                                        color: dashRoot.isProxyL1 ? theme.subtext : theme.text
                                         font.pixelSize: theme.fontSizeSmall
                                         font.weight: Font.Bold
-                                        font.family: "Consolas"
                                     }
                                 }
                             }
@@ -357,15 +396,19 @@ Item {
 
                         UiControls.NetScallopedFab {
                             Layout.alignment: Qt.AlignVCenter
-                            implicitWidth: 74
-                            implicitHeight: 74
-                            active: controller.proxyRunning
+                            implicitWidth: 78
+                            implicitHeight: 88
+                            active: !dashRoot.isProxyL1 && controller.proxyRunning
                             busy: controller.busy
+                            iconOverride: dashRoot.isProxyL1 ? "bolt" : ""
+                            caption: dashRoot.isProxyL1
+                                ? "切本机 TUN"
+                                : (controller.proxyRunning ? "暂停本机" : "启动本机")
                             accentColor: theme.accentFill
                             idleColor: theme.accentSoft
                             iconColor: theme.accentText
                             idleIconColor: theme.accent
-                            onClicked: controller.toggleProxy()
+                            onClicked: dashRoot.handleProxyHeroFab()
                         }
                     }
                 }
@@ -401,7 +444,7 @@ Item {
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 20
-                        anchors.rightMargin: 18
+                        anchors.rightMargin: 16
                         anchors.topMargin: 15
                         anchors.bottomMargin: 15
                         spacing: 12
@@ -413,7 +456,7 @@ Item {
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 8
+                                spacing: 7
 
                                 NetIcon {
                                     name: "peers"
@@ -438,11 +481,11 @@ Item {
                                     bgColor: dashRoot.meshActive ? theme.meshAccentSoft : theme.cardSurface
                                     textColor: dashRoot.meshActive ? theme.meshAccent : theme.text
                                     boldText: true
-                                    maxLabelWidth: 130
+                                    maxLabelWidth: 126
                                 }
                             }
 
-                            // Virtual IP (click to copy)
+                            // Headline: Standby Title OR Click-to-Copy Virtual IP
                             Item {
                                 Layout.fillWidth: true
                                 Layout.topMargin: 2
@@ -456,18 +499,17 @@ Item {
 
                                     Text {
                                         Layout.fillWidth: true
-                                        text: dashRoot.meshVirtualIp.length > 0
-                                            ? dashRoot.meshVirtualIp
-                                            : (controller.meshStandby ? "局域网直连待机" : "未分配虚拟 IP")
+                                        text: dashRoot.isMeshStandbyIdle
+                                            ? "内网直连待机"
+                                            : (dashRoot.meshVirtualIp.length > 0 ? dashRoot.meshVirtualIp : "未分配虚拟 IP")
                                         color: theme.text
-                                        font.pixelSize: dashRoot.meshVirtualIp.length > 0 ? theme.fontSizeHero : 22
+                                        font.pixelSize: 24
                                         font.weight: Font.Bold
-                                        font.family: dashRoot.meshVirtualIp.length > 0 ? "Consolas" : Qt.application.font.family
                                         elide: Text.ElideRight
                                     }
 
                                     NetIcon {
-                                        visible: dashRoot.meshVirtualIp.length > 0 && meshIpMouse.containsMouse
+                                        visible: !dashRoot.isMeshStandbyIdle && dashRoot.meshVirtualIp.length > 0 && meshIpMouse.containsMouse
                                         name: "copy"
                                         size: 15
                                         color: theme.meshAccent
@@ -478,7 +520,7 @@ Item {
                                     id: meshIpMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    enabled: dashRoot.meshVirtualIp.length > 0
+                                    enabled: !dashRoot.isMeshStandbyIdle && dashRoot.meshVirtualIp.length > 0
                                     cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                     onClicked: controller.copyText(dashRoot.meshVirtualIp)
                                 }
@@ -486,38 +528,46 @@ Item {
 
                             Item { Layout.fillHeight: true }
 
+                            // Bottom 2-Column Metadata (Smart Standby vs Active)
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 18
 
                                 ColumnLayout {
-                                    spacing: 2
-                                    Text {
-                                        text: "在线 · P2P"
-                                        color: theme.faint
-                                        font.pixelSize: theme.fontSizeCaption
-                                    }
-                                    Text {
-                                        text: dashRoot.meshPeerTotal + " 节点 · " + controller.meshP2pCount + " P2P"
-                                        color: theme.text
-                                        font.pixelSize: theme.fontSizeSmall
-                                        font.weight: Font.Bold
-                                    }
-                                }
-
-                                ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 2
                                     Text {
-                                        text: "NAT · 实例"
+                                        text: dashRoot.isMeshStandbyIdle ? "托管模式" : "在线 · P2P"
                                         color: theme.faint
                                         font.pixelSize: theme.fontSizeCaption
                                     }
                                     Text {
                                         Layout.fillWidth: true
-                                        text: (dashRoot.meshNatType.length > 0 ? dashRoot.meshNatType : "--")
-                                            + (dashRoot.meshInstName.length > 0 ? (" · " + dashRoot.meshInstName) : "")
+                                        text: dashRoot.isMeshStandbyIdle
+                                            ? (dashRoot.meshInstName.length > 0 ? dashRoot.meshInstName : (controller.meshConfigSummary || "已配置"))
+                                            : (dashRoot.meshPeerTotal + " 节点 · " + controller.meshP2pCount + " P2P")
                                         color: theme.text
+                                        font.pixelSize: theme.fontSizeSmall
+                                        font.weight: Font.Bold
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: !dashRoot.isMeshStandbyIdle
+                                    spacing: 2
+                                    Text {
+                                        text: dashRoot.isMeshStandbyIdle ? "子进程" : "NAT · 实例"
+                                        color: theme.faint
+                                        font.pixelSize: theme.fontSizeCaption
+                                    }
+                                    Text {
+                                        Layout.fillWidth: !dashRoot.isMeshStandbyIdle
+                                        text: dashRoot.isMeshStandbyIdle
+                                            ? "已退出 (0 MB)"
+                                            : ((dashRoot.meshNatType.length > 0 ? dashRoot.meshNatType : "--")
+                                                + (dashRoot.meshInstName.length > 0 ? (" · " + dashRoot.meshInstName) : ""))
+                                        color: dashRoot.isMeshStandbyIdle ? theme.subtext : theme.text
                                         font.pixelSize: theme.fontSizeSmall
                                         font.weight: Font.Bold
                                         elide: Text.ElideRight
@@ -528,15 +578,18 @@ Item {
 
                         UiControls.NetScallopedFab {
                             Layout.alignment: Qt.AlignVCenter
-                            implicitWidth: 74
-                            implicitHeight: 74
+                            implicitWidth: 78
+                            implicitHeight: 88
                             active: dashRoot.meshActive
                             busy: controller.busy
+                            caption: dashRoot.meshActive
+                                ? "暂停组网"
+                                : (controller.meshStandby ? "强制组网" : "启动组网")
                             accentColor: theme.meshAccent
                             idleColor: theme.meshAccentSoft
                             iconColor: theme.meshAccentText
                             idleIconColor: theme.meshAccent
-                            onClicked: dashRoot.togglePrimaryMesh()
+                            onClicked: dashRoot.handleMeshHeroFab()
                         }
                     }
                 }
@@ -559,13 +612,14 @@ Item {
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 16
+                        anchors.leftMargin: 14
                         anchors.rightMargin: 14
                         spacing: 12
 
                         UiControls.NetSegmentedBar {
-                            Layout.preferredWidth: Math.min(204, Math.floor(dashRoot.r2LeftW * 0.42))
+                            Layout.preferredWidth: Math.min(212, Math.floor(dashRoot.r2LeftW * 0.43))
                             compact: true
+                            surfacePill: true
                             enabled: !controller.busy
                             currentValue: controller.proxyOutboundMode || "rule"
                             options: [
@@ -661,7 +715,9 @@ Item {
 
                             Text {
                                 Layout.fillWidth: true
-                                text: controller.autoSyncMeshRoutes ? "路由防冲突已协同" : "路由防冲突未启用"
+                                text: !controller.autoSyncMeshRoutes
+                                    ? "路由防冲突未启用"
+                                    : (dashRoot.meshCidrsList.length > 0 ? "路由防冲突已协同" : "路由防冲突已就绪")
                                 color: theme.text
                                 font.pixelSize: theme.fontSizeSmall
                                 font.weight: Font.Bold
@@ -670,9 +726,13 @@ Item {
 
                             Text {
                                 Layout.fillWidth: true
-                                text: controller.autoSyncMeshRoutes
-                                    ? ("自动排除 " + dashRoot.meshCidrsList.length + " 条 EasyTier 网段")
-                                    : "点击前往工具页开启自动网段同步"
+                                text: !controller.autoSyncMeshRoutes
+                                    ? "点击前往工具页开启自动网段同步"
+                                    : (dashRoot.meshCidrsList.length > 0
+                                        ? ("自动排除 " + dashRoot.meshCidrsList.length + " 条 EasyTier 网段")
+                                        : (controller.meshStandby
+                                            ? "外出拉起组网时自动同步直连网段"
+                                            : "等待组网宣告子网后自动排除"))
                                 color: controller.autoSyncMeshRoutes ? theme.meshAccent : theme.faint
                                 font.pixelSize: theme.fontSizeCaption
                                 elide: Text.ElideRight
@@ -713,11 +773,11 @@ Item {
 
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 15
-                        anchors.rightMargin: 15
-                        anchors.topMargin: 12
-                        anchors.bottomMargin: 8
-                        spacing: 2
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 16
+                        anchors.topMargin: 13
+                        anchors.bottomMargin: 11
+                        spacing: 3
 
                         RowLayout {
                             Layout.fillWidth: true
@@ -740,6 +800,7 @@ Item {
 
                         Text {
                             Layout.fillWidth: true
+                            Layout.topMargin: 1
                             text: controller.upSpeedText || "0 B/s"
                             color: theme.text
                             font.pixelSize: 19
@@ -751,7 +812,7 @@ Item {
 
                         UiControls.NetSparkline {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 48
+                            Layout.preferredHeight: 46
                             samples: controller.upHistory
                             lineColor: theme.chartUpload
                         }
@@ -767,11 +828,11 @@ Item {
 
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 15
-                        anchors.rightMargin: 15
-                        anchors.topMargin: 12
-                        anchors.bottomMargin: 8
-                        spacing: 2
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 16
+                        anchors.topMargin: 13
+                        anchors.bottomMargin: 11
+                        spacing: 3
 
                         RowLayout {
                             Layout.fillWidth: true
@@ -794,6 +855,7 @@ Item {
 
                         Text {
                             Layout.fillWidth: true
+                            Layout.topMargin: 1
                             text: controller.downSpeedText || "0 B/s"
                             color: theme.text
                             font.pixelSize: 19
@@ -805,7 +867,7 @@ Item {
 
                         UiControls.NetSparkline {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 48
+                            Layout.preferredHeight: 46
                             samples: controller.downHistory
                             lineColor: theme.chartDownload
                         }
@@ -828,11 +890,11 @@ Item {
 
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 15
-                        anchors.rightMargin: 13
-                        anchors.topMargin: 11
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 14
+                        anchors.topMargin: 12
                         anchors.bottomMargin: 12
-                        spacing: 5
+                        spacing: 6
 
                         RowLayout {
                             Layout.fillWidth: true
@@ -868,7 +930,6 @@ Item {
                                 color: dashRoot.latencyColor(controller.googleDelayMs)
                                 font.pixelSize: theme.fontSizeSmall
                                 font.weight: Font.Bold
-                                font.family: "Consolas"
                             }
                         }
 
@@ -880,7 +941,6 @@ Item {
                                 color: dashRoot.latencyColor(controller.githubDelayMs)
                                 font.pixelSize: theme.fontSizeSmall
                                 font.weight: Font.Bold
-                                font.family: "Consolas"
                             }
                         }
 
@@ -899,7 +959,7 @@ Item {
                     }
                 }
 
-                // Card 4: Combined Dual-Engine Memory (UI / Proxy / Mesh)
+                // Card 4: Combined Dual-Engine Memory (Proportional 3-Segment Bar)
                 UiControls.NetCard {
                     width: dashRoot.colLastW
                     height: 136
@@ -908,9 +968,9 @@ Item {
 
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 15
-                        anchors.rightMargin: 15
-                        anchors.topMargin: 12
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 16
+                        anchors.topMargin: 13
                         anchors.bottomMargin: 12
                         spacing: 6
 
@@ -931,13 +991,12 @@ Item {
                                 color: theme.text
                                 font.pixelSize: theme.fontSizeSmall
                                 font.weight: Font.Bold
-                                font.family: "Consolas"
                             }
                         }
 
                         Item { Layout.fillHeight: true }
 
-                        // 3-Segment Combined Memory Bar
+                        // Proportional 3-Segment Memory Bar (never full dead-gray)
                         Rectangle {
                             id: memBarTrack
                             Layout.fillWidth: true
@@ -951,19 +1010,25 @@ Item {
                                 spacing: 0
 
                                 Rectangle {
-                                    width: Math.floor(memBarTrack.width * dashRoot.memUiRatio)
+                                    width: controller.uiMemoryMb > 0.5
+                                        ? Math.max(4, Math.floor(memBarTrack.width * dashRoot.memUiRatio))
+                                        : 0
                                     height: parent.height
                                     color: theme.subtext
                                 }
 
                                 Rectangle {
-                                    width: Math.floor(memBarTrack.width * dashRoot.memProxyRatio)
+                                    width: controller.proxyMemoryMb > 0.5
+                                        ? Math.max(4, Math.floor(memBarTrack.width * dashRoot.memProxyRatio))
+                                        : 0
                                     height: parent.height
                                     color: theme.accentFill
                                 }
 
                                 Rectangle {
-                                    width: Math.max(0, Math.floor(memBarTrack.width * dashRoot.memMeshRatio))
+                                    width: controller.meshMemoryMb > 0.5
+                                        ? Math.max(4, Math.floor(memBarTrack.width * dashRoot.memMeshRatio))
+                                        : 0
                                     height: parent.height
                                     color: theme.meshAccent
                                 }
@@ -973,30 +1038,30 @@ Item {
                         // Compact 3-Engine Legend
                         ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 2
+                            spacing: 3
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 5
+                                spacing: 6
                                 Rectangle { width: 6; height: 6; radius: 3; color: theme.subtext }
                                 Text { Layout.fillWidth: true; text: "界面 UI"; color: theme.faint; font.pixelSize: theme.fontSizeCaption }
-                                Text { text: controller.uiMemoryMb.toFixed(0) + " MB"; color: theme.subtext; font.pixelSize: theme.fontSizeCaption; font.family: "Consolas" }
+                                Text { text: controller.uiMemoryMb.toFixed(0) + " MB"; color: theme.subtext; font.pixelSize: theme.fontSizeCaption; font.weight: Font.Bold }
                             }
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 5
+                                spacing: 6
                                 Rectangle { width: 6; height: 6; radius: 3; color: theme.accentFill }
                                 Text { Layout.fillWidth: true; text: "代理内核"; color: theme.faint; font.pixelSize: theme.fontSizeCaption }
-                                Text { text: controller.proxyMemoryMb.toFixed(0) + " MB"; color: theme.subtext; font.pixelSize: theme.fontSizeCaption; font.family: "Consolas" }
+                                Text { text: controller.proxyMemoryMb.toFixed(0) + " MB"; color: theme.subtext; font.pixelSize: theme.fontSizeCaption; font.weight: Font.Bold }
                             }
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 5
+                                spacing: 6
                                 Rectangle { width: 6; height: 6; radius: 3; color: theme.meshAccent }
                                 Text { Layout.fillWidth: true; text: "组网后台"; color: theme.faint; font.pixelSize: theme.fontSizeCaption }
-                                Text { text: controller.meshMemoryMb.toFixed(0) + " MB"; color: theme.subtext; font.pixelSize: theme.fontSizeCaption; font.family: "Consolas" }
+                                Text { text: controller.meshMemoryMb.toFixed(0) + " MB"; color: theme.subtext; font.pixelSize: theme.fontSizeCaption; font.weight: Font.Bold }
                             }
                         }
                     }
@@ -1043,7 +1108,6 @@ Item {
                                     : (dashRoot.meshPeerTotal + " 个")
                                 color: theme.faint
                                 font.pixelSize: theme.fontSizeCaption
-                                font.family: "Consolas"
                             }
 
                             Item { Layout.fillWidth: true }
@@ -1056,7 +1120,7 @@ Item {
                             }
                         }
 
-                        // Tab 0: Virtualized Live Connections
+                        // Tab 0: Virtualized Live Connections (Auto-hides Process column in L1)
                         Item {
                             visible: dashRoot.bottomListTab === 0
                             Layout.fillWidth: true
@@ -1065,7 +1129,7 @@ Item {
                             Text {
                                 visible: controller.connectionModel.count === 0
                                 anchors.centerIn: parent
-                                text: controller.proxyRunning ? "暂无活跃代理连接" : "代理内核待机中"
+                                text: (controller.proxyRunning || dashRoot.isProxyL1) ? "暂无活跃代理连接" : "代理内核待机中"
                                 color: theme.faint
                                 font.pixelSize: theme.fontSizeSmall
                             }
@@ -1098,10 +1162,11 @@ Item {
                                         anchors.fill: parent
                                         anchors.leftMargin: 10
                                         anchors.rightMargin: 10
-                                        spacing: 8
+                                        spacing: 10
 
                                         Text {
-                                            Layout.preferredWidth: 88
+                                            visible: dashRoot.connListHasProcess
+                                            Layout.preferredWidth: 86
                                             text: dashConnRow.processName || "-"
                                             color: theme.text
                                             font.pixelSize: theme.fontSizeCaption
@@ -1112,14 +1177,13 @@ Item {
                                         Text {
                                             Layout.fillWidth: true
                                             text: dashConnRow.host || "-"
-                                            color: theme.subtext
+                                            color: theme.text
                                             font.pixelSize: theme.fontSizeCaption
-                                            font.family: "Consolas"
                                             elide: Text.ElideRight
                                         }
 
                                         Text {
-                                            Layout.preferredWidth: 92
+                                            Layout.preferredWidth: dashRoot.connListHasProcess ? 94 : 120
                                             text: dashConnRow.chains || "-"
                                             color: dashConnRow.isMeshChain ? theme.meshAccent : theme.accent
                                             font.pixelSize: theme.fontSizeCaption
@@ -1128,12 +1192,11 @@ Item {
                                         }
 
                                         Text {
-                                            Layout.preferredWidth: 64
+                                            Layout.preferredWidth: 66
                                             horizontalAlignment: Text.AlignRight
                                             text: dashConnRow.downloadText || "0 B"
-                                            color: theme.faint
+                                            color: theme.subtext
                                             font.pixelSize: theme.fontSizeCaption
-                                            font.family: "Consolas"
                                         }
                                     }
                                 }
@@ -1199,7 +1262,6 @@ Item {
                                             text: dashPeerRow.ipv4 || "--"
                                             color: theme.subtext
                                             font.pixelSize: theme.fontSizeCaption
-                                            font.family: "Consolas"
                                             elide: Text.ElideRight
                                         }
 
@@ -1216,9 +1278,8 @@ Item {
                                             Layout.preferredWidth: 58
                                             horizontalAlignment: Text.AlignRight
                                             text: dashPeerRow.isSelf ? "-" : (dashPeerRow.latencyText || "--")
-                                            color: theme.faint
+                                            color: theme.subtext
                                             font.pixelSize: theme.fontSizeCaption
-                                            font.family: "Consolas"
                                         }
                                     }
                                 }
@@ -1262,7 +1323,7 @@ Item {
                             }
                         }
 
-                        // Top: Proxy Groups List
+                        // Top: Proxy Groups List (Sleek 8px colored indicator dots)
                         Item {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
@@ -1288,7 +1349,7 @@ Item {
                                     id: grpRow
                                     required property string name
                                     required property string current
-                                    required property string monogram
+                                    required property bool selectable
 
                                     width: ListView.view ? Math.max(0, ListView.view.width - 4) : 0
                                     height: 34
@@ -1298,27 +1359,19 @@ Item {
 
                                     RowLayout {
                                         anchors.fill: parent
-                                        anchors.leftMargin: 8
+                                        anchors.leftMargin: 11
                                         anchors.rightMargin: 10
                                         spacing: 8
 
                                         Rectangle {
-                                            Layout.preferredWidth: 22
-                                            Layout.preferredHeight: 22
-                                            radius: 11
-                                            color: theme.accentSoft
-
-                                            Text {
-                                                anchors.centerIn: parent
-                                                text: grpRow.monogram || "P"
-                                                color: theme.accent
-                                                font.pixelSize: theme.fontSizeCaption
-                                                font.weight: Font.Bold
-                                            }
+                                            Layout.preferredWidth: 8
+                                            Layout.preferredHeight: 8
+                                            radius: 4
+                                            color: grpRow.selectable ? theme.accent : theme.faint
                                         }
 
                                         Text {
-                                            Layout.preferredWidth: 74
+                                            Layout.preferredWidth: 86
                                             text: grpRow.name || ""
                                             color: theme.text
                                             font.pixelSize: theme.fontSizeCaption
@@ -1371,11 +1424,11 @@ Item {
                                     font.weight: Font.Bold
                                 }
                                 Text {
+                                    visible: dashRoot.meshCidrsList.length > 0
                                     text: dashRoot.meshCidrsList.length + " 条"
                                     color: theme.meshAccent
                                     font.pixelSize: theme.fontSizeCaption
                                     font.weight: Font.Bold
-                                    font.family: "Consolas"
                                 }
                             }
 
@@ -1397,7 +1450,9 @@ Item {
 
                             Text {
                                 visible: dashRoot.meshCidrsList.length === 0
-                                text: "暂无动态子网，启动组网后自动同步"
+                                text: controller.meshStandby
+                                    ? "EasyTier 待机 · 外出自动同步子网"
+                                    : "启动组网后自动同步直连网段"
                                 color: theme.faint
                                 font.pixelSize: theme.fontSizeCaption
                                 elide: Text.ElideRight
@@ -1416,7 +1471,7 @@ Item {
         id: scenePopup
         x: Math.max(12, Math.floor(dashRoot.width - width - dashRoot.padH - 44))
         y: 52
-        width: Math.max(320, Math.min(344, dashRoot.width - 32))
+        width: Math.max(320, Math.min(348, dashRoot.width - 32))
         padding: 16
         modal: false
         focus: true
@@ -1500,7 +1555,7 @@ Item {
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignRight
                             text: controller.meshStandby
-                                ? "局域网智能待机"
+                                ? ("局域网待机 · " + (controller.meshConfigSummary || "已配置"))
                                 : (controller.meshRunningCount + " / " + controller.meshTotalCount + " 运行中")
                             color: theme.text
                             font.pixelSize: theme.fontSizeCaption
@@ -1514,9 +1569,11 @@ Item {
                         NetIcon { name: "link"; size: 12; color: controller.autoSyncMeshRoutes ? theme.meshAccent : theme.faint }
                         Text {
                             Layout.fillWidth: true
-                            text: controller.autoSyncMeshRoutes
-                                ? ("防冲突已排除 " + dashRoot.meshCidrsList.length + " 条组网子网")
-                                : "路由自动同步已暂停"
+                            text: !controller.autoSyncMeshRoutes
+                                ? "路由自动同步已暂停"
+                                : (dashRoot.meshCidrsList.length > 0
+                                    ? ("防冲突已排除 " + dashRoot.meshCidrsList.length + " 条组网子网")
+                                    : "防冲突已就绪 · 组网启动时自动同步")
                             color: controller.autoSyncMeshRoutes ? theme.meshAccent : theme.faint
                             font.pixelSize: theme.fontSizeCaption
                             elide: Text.ElideRight

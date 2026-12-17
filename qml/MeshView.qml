@@ -85,7 +85,11 @@ Item {
     readonly property var curProfile: controller.selectedProfile || ({})
     readonly property var curRuntime: controller.selectedRuntime || ({})
     readonly property bool selectedRunning: Boolean(curRuntime.running)
+    readonly property bool showStandbyHero: controller.meshStandby && controller.meshRunningCount === 0
     readonly property string currentInstanceName: {
+        if (controller.meshDisplayName && String(controller.meshDisplayName).length > 0) {
+            return String(controller.meshDisplayName)
+        }
         if (curProfile.instanceName && String(curProfile.instanceName).length > 0) {
             return String(curProfile.instanceName)
         }
@@ -598,18 +602,20 @@ Item {
                 // Left: Multi-Instance Dropdown Trigger
                 Rectangle {
                     id: instTrigger
-                    implicitWidth: Math.min(270, instTriggerRow.implicitWidth + 22)
+                    implicitWidth: Math.min(286, instTriggerRow.implicitWidth + 22)
                     implicitHeight: 36
                     radius: theme.rounded ? 18 : 0
                     color: instTriggerMouse.containsMouse || instanceMenu.visible
                         ? theme.surface
                         : "transparent"
+                    border.width: instTriggerMouse.containsMouse || instanceMenu.visible ? 1 : 0
+                    border.color: theme.cardBorder
                     Behavior on color { ColorAnimation { duration: 90 } }
 
                     RowLayout {
                         id: instTriggerRow
                         anchors.centerIn: parent
-                        width: Math.min(248, implicitWidth)
+                        width: Math.min(264, implicitWidth)
                         spacing: 7
 
                         Rectangle {
@@ -624,7 +630,9 @@ Item {
                         Text {
                             Layout.fillWidth: true
                             text: meshRoot.currentInstanceName
-                                + (meshRoot.currentVirtualIp.length > 0 ? (" · " + meshRoot.currentVirtualIp) : "")
+                                + (!controller.remoteMode && meshRoot.currentVirtualIp.length > 0
+                                    ? (" · " + meshRoot.currentVirtualIp)
+                                    : "")
                             color: theme.text
                             font.pixelSize: theme.fontSizeSection
                             font.weight: Font.Bold
@@ -681,6 +689,7 @@ Item {
                     visible: meshRoot.activeSubtab === 0
 
                     UiControls.NetIconButton {
+                        visible: !meshRoot.showStandbyHero
                         iconName: "search"
                         size: 28
                         iconSize: 15
@@ -699,15 +708,6 @@ Item {
                     }
 
                     UiControls.NetIconButton {
-                        iconName: "vpn"
-                        size: 28
-                        iconSize: 15
-                        tooltip: "WireGuard VPN Portal"
-                        enabled: controller.selectedInstanceId.length > 0
-                        onClicked: meshRoot.openVpnPortalEntry()
-                    }
-
-                    UiControls.NetIconButton {
                         iconName: "refresh"
                         size: 28
                         iconSize: 15
@@ -718,15 +718,33 @@ Item {
                 }
 
                 UiControls.NetButton {
+                    visible: meshRoot.activeSubtab === 0 && !meshRoot.showStandbyHero && controller.selectedInstanceId.length > 0
+                    compact: true
+                    pill: true
+                    subtleStyle: true
+                    iconName: "vpn"
+                    text: "Portal"
+                    onClicked: meshRoot.openVpnPortalEntry()
+                }
+
+                UiControls.NetButton {
                     visible: meshRoot.activeSubtab === 0
                     compact: true
                     pill: true
                     meshStyle: !meshRoot.selectedRunning
                     dangerStyle: meshRoot.selectedRunning
                     iconName: meshRoot.selectedRunning ? "pause" : "play"
-                    text: meshRoot.selectedRunning ? "停止" : "启动"
-                    enabled: !controller.busy && controller.selectedInstanceId.length > 0
-                    onClicked: controller.toggleNetwork(controller.selectedInstanceId, !meshRoot.selectedRunning)
+                    text: meshRoot.selectedRunning
+                        ? "停止"
+                        : (controller.meshStandby ? "强制启动" : "启动")
+                    enabled: !controller.busy && (controller.meshStandby || controller.selectedInstanceId.length > 0)
+                    onClicked: {
+                        if (controller.meshStandby && !meshRoot.selectedRunning) {
+                            controller.setSceneOverride("mesh_only")
+                        } else {
+                            controller.toggleNetwork(controller.selectedInstanceId, !meshRoot.selectedRunning)
+                        }
+                    }
                 }
 
                 // Right Contextual Actions: Config (1) / TOML (2)
@@ -781,9 +799,203 @@ Item {
                 anchors.bottomMargin: 18
                 spacing: 12
 
-                // Standby / Error Banner
+                // Dedicated Standby Center Hero Card (replaces empty 2-column split in LAN standby)
+                Item {
+                    visible: meshRoot.showStandbyHero
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+
+                    UiControls.NetCard {
+                        anchors.centerIn: parent
+                        width: Math.max(320, Math.min(640, parent.width - 16))
+                        implicitHeight: standbyCardCol.implicitHeight + 52
+                        elevated: true
+                        customRadius: 24
+
+                        ColumnLayout {
+                            id: standbyCardCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 26
+                            spacing: 18
+
+                            // Top Icon + Title + Subtitle
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+
+                                Rectangle {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    Layout.preferredWidth: 56
+                                    Layout.preferredHeight: 56
+                                    radius: theme.rounded ? 18 : 0
+                                    color: theme.meshAccentSoft
+
+                                    NetIcon {
+                                        anchors.centerIn: parent
+                                        name: "peers"
+                                        size: 26
+                                        color: theme.meshAccent
+                                    }
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: "当前在「" + (controller.sceneLabel || "信任内网") + "」自动待机"
+                                    color: theme.text
+                                    font.pixelSize: theme.fontSizeTitle
+                                    font.weight: Font.Bold
+                                    wrapMode: Text.WordWrap
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: controller.sceneReason || "局域网直连已就绪，离开信任内网后将自动拉起 EasyTier 组网"
+                                    color: theme.subtext
+                                    font.pixelSize: theme.fontSizeSmall
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+
+                            // 3 Horizontal Info Capsules
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: parent.width >= 480 ? 3 : 1
+                                columnSpacing: 10
+                                rowSpacing: 10
+
+                                UiControls.NetCard {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    blockTone: true
+                                    customRadius: 14
+                                    implicitHeight: cap1Col.implicitHeight + 20
+
+                                    ColumnLayout {
+                                        id: cap1Col
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.leftMargin: 12
+                                        anchors.rightMargin: 12
+                                        spacing: 4
+
+                                        Text {
+                                            text: "配置状态"
+                                            color: theme.subtext
+                                            font.pixelSize: theme.fontSizeCaption
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: controller.meshConfigSummary || controller.meshDisplayName || "已就绪"
+                                            color: theme.text
+                                            font.pixelSize: theme.fontSizeSmall
+                                            font.weight: Font.Bold
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                }
+
+                                UiControls.NetCard {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    blockTone: true
+                                    customRadius: 14
+                                    implicitHeight: cap2Col.implicitHeight + 20
+
+                                    ColumnLayout {
+                                        id: cap2Col
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.leftMargin: 12
+                                        anchors.rightMargin: 12
+                                        spacing: 4
+
+                                        Text {
+                                            text: "子进程内存"
+                                            color: theme.subtext
+                                            font.pixelSize: theme.fontSizeCaption
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: controller.meshWorkerRunning
+                                                ? ("运行中 · " + Number(controller.meshMemoryMb || 0).toFixed(1) + " MB")
+                                                : "已退出 · 0 MB"
+                                            color: theme.meshAccent
+                                            font.pixelSize: theme.fontSizeSmall
+                                            font.weight: Font.Bold
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                }
+
+                                UiControls.NetCard {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    blockTone: true
+                                    customRadius: 14
+                                    implicitHeight: cap3Col.implicitHeight + 20
+
+                                    ColumnLayout {
+                                        id: cap3Col
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.leftMargin: 12
+                                        anchors.rightMargin: 12
+                                        spacing: 4
+
+                                        Text {
+                                            text: "触发机制"
+                                            color: theme.subtext
+                                            font.pixelSize: theme.fontSizeCaption
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "离开内网自动恢复"
+                                            color: theme.text
+                                            font.pixelSize: theme.fontSizeSmall
+                                            font.weight: Font.Bold
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Bottom Dual Action Buttons
+                            RowLayout {
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.topMargin: 2
+                                spacing: 10
+
+                                UiControls.NetButton {
+                                    meshStyle: true
+                                    pill: true
+                                    iconName: "play"
+                                    text: "立即强制启动组网"
+                                    enabled: !controller.busy
+                                    onClicked: controller.setSceneOverride("mesh_only")
+                                }
+
+                                UiControls.NetButton {
+                                    tonalStyle: true
+                                    pill: true
+                                    iconName: "server"
+                                    text: "查看远程配置"
+                                    onClicked: controller.openPage(5, "remote")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Error Banner (only when not showing standby hero)
                 UiControls.NetCard {
-                    visible: controller.meshStandby || (!controller.ffiLoaded && controller.ffiErrorText.length > 0)
+                    visible: !meshRoot.showStandbyHero && !controller.ffiLoaded && controller.ffiErrorText.length > 0
                     Layout.fillWidth: true
                     blockTone: true
                     customRadius: 14
@@ -799,34 +1011,24 @@ Item {
                         spacing: 10
 
                         NetIcon {
-                            name: controller.meshStandby ? "shield" : "warning"
+                            name: "warning"
                             size: 16
-                            color: controller.meshStandby ? theme.meshAccent : theme.delayBad
+                            color: theme.delayBad
                         }
 
                         Text {
                             Layout.fillWidth: true
-                            text: controller.meshStandby
-                                ? ("智能场景已将组网置于待机（" + (controller.sceneLabel || "信任内网") + "），EasyTier 子进程内存已归 0 MB")
-                                : ("EasyTier Worker 状态异常：" + controller.ffiErrorText)
+                            text: "EasyTier Worker 状态异常：" + controller.ffiErrorText
                             color: theme.subtext
                             font.pixelSize: theme.fontSizeSmall
                             elide: Text.ElideRight
-                        }
-
-                        UiControls.NetButton {
-                            visible: controller.meshStandby
-                            compact: true
-                            subtleStyle: true
-                            text: "强制组网"
-                            onClicked: controller.setSceneOverride("mesh_only")
                         }
                     }
                 }
 
                 // Optional Search + Route Filter Strip
                 RowLayout {
-                    visible: meshRoot.searchOpen
+                    visible: !meshRoot.showStandbyHero && meshRoot.searchOpen
                     Layout.fillWidth: true
                     spacing: 10
 
@@ -854,6 +1056,7 @@ Item {
 
                 // 62% / 38% Main Split
                 GridLayout {
+                    visible: !meshRoot.showStandbyHero
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     columns: meshRoot.width >= 760 ? 2 : 1
@@ -904,7 +1107,6 @@ Item {
                                     text: "↑ " + controller.meshTxRateText + "  ↓ " + controller.meshRxRateText
                                     color: theme.subtext
                                     font.pixelSize: theme.fontSizeCaption
-                                    font.family: "Consolas"
                                 }
                             }
 
@@ -1042,7 +1244,6 @@ Item {
                                                         text: peerRow.ipv4.length > 0 ? peerRow.ipv4 : "无虚拟 IP"
                                                         color: theme.subtext
                                                         font.pixelSize: theme.fontSizeCaption
-                                                        font.family: "Consolas"
                                                     }
 
                                                     Text {
@@ -1069,7 +1270,6 @@ Item {
                                                     color: peerRow.isSelf ? theme.meshAccent : meshRoot.latencyColor(peerRow.latencyMs)
                                                     font.pixelSize: theme.fontSizeSmall
                                                     font.weight: Font.Bold
-                                                    font.family: "Consolas"
                                                 }
 
                                                 Text {
@@ -1077,7 +1277,6 @@ Item {
                                                     text: peerRow.tunnelProto.length > 0 ? peerRow.tunnelProto.toUpperCase() : (peerRow.natType || "")
                                                     color: theme.faint
                                                     font.pixelSize: theme.fontSizeCaption
-                                                    font.family: "Consolas"
                                                 }
                                             }
                                         }
@@ -1202,7 +1401,6 @@ Item {
                                                 color: theme.text
                                                 font.pixelSize: theme.fontSizeBody
                                                 font.weight: Font.Bold
-                                                font.family: "Consolas"
                                                 elide: Text.ElideRight
                                             }
 
@@ -1244,7 +1442,6 @@ Item {
                                                         : meshRoot.latencyColor(detailBody.p.latencyMs)
                                                     font.pixelSize: theme.fontSizeBody
                                                     font.weight: Font.Bold
-                                                    font.family: "Consolas"
                                                 }
                                             }
                                         }
@@ -1265,7 +1462,6 @@ Item {
                                                     color: theme.text
                                                     font.pixelSize: theme.fontSizeBody
                                                     font.weight: Font.Bold
-                                                    font.family: "Consolas"
                                                 }
                                             }
                                         }
@@ -1309,7 +1505,6 @@ Item {
                                                     color: theme.text
                                                     font.pixelSize: theme.fontSizeSmall
                                                     font.weight: Font.Bold
-                                                    font.family: "Consolas"
                                                     elide: Text.ElideRight
                                                 }
                                             }
@@ -1326,14 +1521,12 @@ Item {
                                                 + "   ↓ " + String(detailBody.p.rxText || "0 B")
                                             color: theme.subtext
                                             font.pixelSize: theme.fontSizeCaption
-                                            font.family: "Consolas"
                                         }
                                         Text {
                                             visible: String(detailBody.p.version || "").length > 0
                                             text: "v" + String(detailBody.p.version || "")
                                             color: theme.faint
                                             font.pixelSize: theme.fontSizeCaption
-                                            font.family: "Consolas"
                                         }
                                     }
 
@@ -1400,7 +1593,6 @@ Item {
                                                         text: cidrStr
                                                         color: theme.text
                                                         font.pixelSize: theme.fontSizeSmall
-                                                        font.family: "Consolas"
                                                         elide: Text.ElideRight
                                                     }
 
@@ -2105,7 +2297,6 @@ Item {
                                                         text: String(modelData.bindAddr || "") + "  →  " + String(modelData.dstAddr || "")
                                                         color: theme.text
                                                         font.pixelSize: theme.fontSizeSmall
-                                                        font.family: "Consolas"
                                                         elide: Text.ElideMiddle
                                                     }
 
@@ -2478,7 +2669,6 @@ Item {
                                 text: instRow.virtualIp
                                 color: theme.subtext
                                 font.pixelSize: theme.fontSizeCaption
-                                font.family: "Consolas"
                                 elide: Text.ElideRight
                             }
                         }
@@ -2550,6 +2740,64 @@ Item {
                 Layout.bottomMargin: 2
                 Layout.preferredHeight: 1
                 color: theme.hairline
+            }
+
+            // WireGuard VPN Portal Entry inside Dropdown Menu
+            Rectangle {
+                visible: controller.selectedInstanceId.length > 0
+                Layout.fillWidth: true
+                implicitHeight: 34
+                radius: theme.rounded ? 10 : 0
+                color: portalMenuMouse.containsMouse ? theme.hover : "transparent"
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    spacing: 8
+                    NetIcon { name: "vpn"; size: 15; color: theme.meshAccent }
+                    Text { Layout.fillWidth: true; text: "WireGuard VPN Portal"; color: theme.text; font.pixelSize: theme.fontSizeSmall }
+                }
+
+                MouseArea {
+                    id: portalMenuMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        instanceMenu.close()
+                        meshRoot.openVpnPortalEntry()
+                    }
+                }
+            }
+
+            // Remote Config Shortcut (visible in remote hosting mode)
+            Rectangle {
+                visible: controller.remoteMode
+                Layout.fillWidth: true
+                implicitHeight: 34
+                radius: theme.rounded ? 10 : 0
+                color: remoteMenuMouse.containsMouse ? theme.hover : "transparent"
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    spacing: 8
+                    NetIcon { name: "server"; size: 15; color: theme.meshAccent }
+                    Text { Layout.fillWidth: true; text: "查看远程配置托管"; color: theme.text; font.pixelSize: theme.fontSizeSmall }
+                }
+
+                MouseArea {
+                    id: remoteMenuMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        instanceMenu.close()
+                        controller.openPage(5, "remote")
+                    }
+                }
             }
 
             // New Instance

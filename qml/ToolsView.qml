@@ -981,7 +981,6 @@ Item {
                                     text: String(toolsRoot.anchorsList.length)
                                     color: theme.faint
                                     font.pixelSize: theme.fontSizeCaption
-                                    font.family: "Consolas"
                                 }
                                 Item { Layout.fillWidth: true }
                             }
@@ -1038,7 +1037,6 @@ Item {
                                                             + " / :" + Number(modelData.apiPort || 9090)
                                                         color: theme.subtext
                                                         font.pixelSize: theme.fontSizeCaption
-                                                        font.family: "Consolas"
                                                         elide: Text.ElideRight
                                                     }
 
@@ -1234,7 +1232,6 @@ Item {
                                                 text: toolsRoot.netInfo.checkedAt ? String(toolsRoot.netInfo.checkedAt) : ""
                                                 color: theme.faint
                                                 font.pixelSize: theme.fontSizeCaption
-                                                font.family: "Consolas"
                                             }
                                         }
 
@@ -1274,7 +1271,6 @@ Item {
                                                             + (modelData.ssid ? (" · " + String(modelData.ssid)) : "")
                                                         color: theme.subtext
                                                         font.pixelSize: theme.fontSizeCaption
-                                                        font.family: "Consolas"
                                                         elide: Text.ElideRight
                                                     }
 
@@ -1337,7 +1333,6 @@ Item {
                                                             + (modelData.viaInterface ? (" · " + modelData.viaInterface) : "")
                                                         color: theme.subtext
                                                         font.pixelSize: theme.fontSizeCaption
-                                                        font.family: "Consolas"
                                                         elide: Text.ElideRight
                                                     }
 
@@ -1475,7 +1470,6 @@ Item {
                                             color: theme.text
                                             font.pixelSize: theme.fontSizeSection
                                             font.weight: Font.Bold
-                                            font.family: "Consolas"
                                         }
 
                                         UiControls.NetBadge {
@@ -1493,7 +1487,6 @@ Item {
                                             + "  ·  " + (controller.proxyCoreVersion || "Mihomo")
                                         color: theme.subtext
                                         font.pixelSize: theme.fontSizeCaption
-                                        font.family: "Consolas"
                                         elide: Text.ElideRight
                                     }
 
@@ -1550,7 +1543,6 @@ Item {
                                             color: theme.text
                                             font.pixelSize: theme.fontSizeSection
                                             font.weight: Font.Bold
-                                            font.family: "Consolas"
                                         }
 
                                         UiControls.NetBadge {
@@ -1568,7 +1560,6 @@ Item {
                                             + "  ·  UI 壳 " + toolsRoot.formatMb(controller.uiMemoryMb)
                                         color: theme.subtext
                                         font.pixelSize: theme.fontSizeCaption
-                                        font.family: "Consolas"
                                         elide: Text.ElideRight
                                     }
 
@@ -2220,7 +2211,6 @@ Item {
                                         text: String(toolsRoot.legacyInfo.mihomoDataDir || "")
                                         color: theme.faint
                                         font.pixelSize: theme.fontSizeCaption
-                                        font.family: "Consolas"
                                         elide: Text.ElideMiddle
                                     }
                                 }
@@ -2278,7 +2268,6 @@ Item {
                                         text: String(toolsRoot.legacyInfo.easytierDataDir || "")
                                         color: theme.faint
                                         font.pixelSize: theme.fontSizeCaption
-                                        font.family: "Consolas"
                                         elide: Text.ElideMiddle
                                     }
                                 }
@@ -2485,7 +2474,6 @@ Item {
                                         text: time
                                         color: theme.faint
                                         font.pixelSize: theme.fontSizeCaption
-                                        font.family: "Consolas"
                                     }
 
                                     Text {
@@ -2494,14 +2482,12 @@ Item {
                                         color: toolsRoot.levelColor(level)
                                         font.pixelSize: theme.fontSizeCaption
                                         font.weight: Font.Bold
-                                        font.family: "Consolas"
                                     }
 
                                     Text {
                                         text: "[" + (source || "net") + "]"
                                         color: theme.subtext
                                         font.pixelSize: theme.fontSizeCaption
-                                        font.family: "Consolas"
                                     }
 
                                     Text {
@@ -2509,7 +2495,6 @@ Item {
                                         text: message
                                         color: theme.text
                                         font.pixelSize: theme.fontSizeSmall
-                                        font.family: "Consolas"
                                         wrapMode: Text.WrapAnywhere
                                     }
                                 }
@@ -2607,7 +2592,6 @@ Item {
                                         text: evCard.timeText
                                         color: theme.faint
                                         font.pixelSize: theme.fontSizeCaption
-                                        font.family: "Consolas"
                                     }
 
                                     NetIcon {
@@ -2648,7 +2632,6 @@ Item {
                                                 text: evCard.eventType
                                                 color: theme.subtext
                                                 font.pixelSize: theme.fontSizeCaption
-                                                font.family: "Consolas"
                                                 elide: Text.ElideRight
                                             }
                                             UiControls.NetButton {

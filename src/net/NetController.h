@@ -67,6 +67,7 @@ class NetController : public QObject {
     Q_PROPERTY(QString sceneName READ sceneName NOTIFY sceneChanged)
     Q_PROPERTY(QString sceneLabel READ sceneLabel NOTIFY sceneChanged)
     Q_PROPERTY(QString sceneReason READ sceneReason NOTIFY sceneChanged)
+    Q_PROPERTY(QString matchedGatewayHost READ matchedGatewayHost NOTIFY sceneChanged)
     Q_PROPERTY(QString sceneOverride READ sceneOverride NOTIFY sceneChanged)
     Q_PROPERTY(bool sceneProbing READ sceneProbing NOTIFY sceneChanged)
     Q_PROPERTY(bool autoSyncMeshRoutes READ autoSyncMeshRoutes NOTIFY sceneChanged)
@@ -135,6 +136,8 @@ class NetController : public QObject {
     Q_PROPERTY(QString ffiErrorText READ ffiErrorText NOTIFY meshRuntimeChanged)
     Q_PROPERTY(QString meshCoreVersion READ meshCoreVersion NOTIFY meshRuntimeChanged)
     Q_PROPERTY(QString selectedInstanceId READ selectedInstanceId NOTIFY meshSelectionChanged)
+    Q_PROPERTY(QString meshDisplayName READ meshDisplayName NOTIFY meshSelectionChanged)
+    Q_PROPERTY(QString meshConfigSummary READ meshConfigSummary NOTIFY meshSelectionChanged)
     Q_PROPERTY(QVariantMap selectedProfile READ selectedProfile NOTIFY meshSelectionChanged)
     Q_PROPERTY(QVariantMap selectedRuntime READ selectedRuntime NOTIFY meshRuntimeChanged)
     Q_PROPERTY(int meshRunningCount READ meshRunningCount NOTIFY meshListChanged)
@@ -160,7 +163,7 @@ public:
 
     // Global getters
     UnifiedTheme* theme() const { return m_theme; }
-    QString appVersion() const { return QStringLiteral("1.0.0"); }
+    QString appVersion() const { return QStringLiteral("1.0.1"); }
     bool isElevated() const { return m_isElevated; }
     bool hardwareAccelerated() const { return m_hardwareAccelerated; }
     bool standaloneMode() const { return m_standaloneMode; }
@@ -182,6 +185,7 @@ public:
     QString sceneName() const { return m_sceneDecision.sceneName; }
     QString sceneLabel() const { return m_sceneDecision.sceneLabel; }
     QString sceneReason() const { return m_sceneDecision.reason; }
+    QString matchedGatewayHost() const { return m_sceneDecision.matchedAnchorHost; }
     QString sceneOverride() const { return m_sceneSettings.globalOverride; }
     bool sceneProbing() const { return m_sceneProbing; }
     bool autoSyncMeshRoutes() const { return m_sceneSettings.autoSyncMeshRoutes; }
@@ -251,6 +255,8 @@ public:
     QString ffiErrorText() const { return m_meshFfiError; }
     QString meshCoreVersion() const;
     QString selectedInstanceId() const { return m_selectedInstanceId; }
+    QString meshDisplayName() const;
+    QString meshConfigSummary() const;
     QVariantMap selectedProfile() const;
     QVariantMap selectedRuntime() const;
     int meshRunningCount() const { return m_meshRunningCount; }

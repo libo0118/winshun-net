@@ -69,27 +69,32 @@ QColor UnifiedTheme::meshBlob() const
 
 QColor UnifiedTheme::surface() const
 {
-    return QColor(m_data.dark ? QStringLiteral("#FF1D2026") : QStringLiteral("#FFFAFBFD"));
+    return QColor(m_data.dark ? QStringLiteral("#FF1D2026") : QStringLiteral("#FFFFFFFF"));
 }
 
 QColor UnifiedTheme::sidebarBackground() const
 {
-    return QColor(m_data.dark ? QStringLiteral("#FF16181D") : QStringLiteral("#FFE4E7EC"));
+    return QColor(m_data.dark ? QStringLiteral("#FF16181D") : QStringLiteral("#FFE4E8F0"));
 }
 
 QColor UnifiedTheme::cardSurface() const
 {
-    return QColor(m_data.dark ? QStringLiteral("#FF262A32") : QStringLiteral("#FFF0F2F6"));
+    return QColor(m_data.dark ? QStringLiteral("#FF262A32") : QStringLiteral("#FFF2F5F9"));
 }
 
 QColor UnifiedTheme::insetSurface() const
 {
-    return QColor(m_data.dark ? QStringLiteral("#FF303540") : QStringLiteral("#FFE5E8EE"));
+    return QColor(m_data.dark ? QStringLiteral("#FF303540") : QStringLiteral("#FFE6EBF2"));
 }
 
 QColor UnifiedTheme::hairline() const
 {
-    return QColor(m_data.dark ? QStringLiteral("#14FFFFFF") : QStringLiteral("#17181B20"));
+    return m_data.dark ? QColor(255, 255, 255, 20) : QColor(15, 23, 42, 19);
+}
+
+QColor UnifiedTheme::cardBorder() const
+{
+    return m_data.dark ? QColor(255, 255, 255, 15) : QColor(15, 23, 42, 14);
 }
 
 QColor UnifiedTheme::accentSoft() const
@@ -99,7 +104,7 @@ QColor UnifiedTheme::accentSoft() const
 
 QColor UnifiedTheme::cardShadow() const
 {
-    return QColor(m_data.dark ? QStringLiteral("#38000000") : QStringLiteral("#100F172A"));
+    return m_data.dark ? QColor(0, 0, 0, 56) : QColor(15, 23, 42, 15);
 }
 
 QColor UnifiedTheme::delayGood() const

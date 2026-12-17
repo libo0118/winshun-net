@@ -300,6 +300,8 @@ Item {
                         color: isSel
                             ? theme.accentFill
                             : (pillMouse.containsMouse ? theme.insetSurface : theme.surface)
+                        border.width: isSel ? 0 : 1
+                        border.color: isSel ? "transparent" : theme.cardBorder
                         Behavior on color { ColorAnimation { duration: 100 } }
 
                         Text {
@@ -451,6 +453,7 @@ Item {
                         anchors.fill: parent
                         anchors.rightMargin: 8
                         anchors.bottomMargin: 8
+                        elevated: true
                         customRadius: 16
                         selected: cellWrap.nodeSelected
                         interactive: controller.proxyInteractive
@@ -537,7 +540,6 @@ Item {
                                         color: proxiesRoot.delayColorFor(cellWrap.nodeDelayLevel)
                                         font.pixelSize: theme.fontSizeCaption
                                         font.weight: Font.Bold
-                                        font.family: "Consolas"
                                     }
 
                                     NetIcon {

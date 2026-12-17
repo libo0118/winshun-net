@@ -196,10 +196,12 @@ ApplicationWindow {
 
                         Layout.fillWidth: true
                         Layout.preferredHeight: 40
-                        radius: theme.rounded ? 10 : 0
+                        radius: theme.rounded ? 11 : 0
                         color: selected
-                            ? theme.hover
+                            ? (theme.dark ? theme.surface : "#FFFFFF")
                             : (navMouse.containsMouse ? theme.hover : "transparent")
+                        border.width: selected ? 1 : 0
+                        border.color: selected ? theme.cardBorder : "transparent"
                         Behavior on color { ColorAnimation { duration: 90 } }
 
                         // Left active accent indicator (Ocean Blue / Emerald Teal for Mesh)
@@ -210,13 +212,13 @@ ApplicationWindow {
                             radius: 1.5
                             color: navBtn.activeTone
                             anchors.left: parent.left
-                            anchors.leftMargin: 3
+                            anchors.leftMargin: 4
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: mainWindow.sidebarCollapsed ? 0 : 12
+                            anchors.leftMargin: mainWindow.sidebarCollapsed ? 0 : 13
                             anchors.rightMargin: mainWindow.sidebarCollapsed ? 0 : 10
                             spacing: 10
 
@@ -228,7 +230,8 @@ ApplicationWindow {
                                 NetIcon {
                                     anchors.centerIn: parent
                                     name: navBtn.selected ? navBtn.modelData.fillIcon : navBtn.modelData.icon
-                                    size: 18
+                                    size: 17
+                                    strokeWidth: 1.9
                                     color: navBtn.selected ? navBtn.activeTone : theme.subtext
                                 }
                             }
@@ -267,7 +270,8 @@ ApplicationWindow {
 
                     UiControls.NetIconButton {
                         iconName: "collapse"
-                        iconSize: 17
+                        iconSize: 16
+                        iconStrokeWidth: 1.9
                         buttonSize: 34
                         iconColor: theme.subtext
                         tooltipText: mainWindow.sidebarCollapsed ? "展开侧栏" : "收起侧栏"

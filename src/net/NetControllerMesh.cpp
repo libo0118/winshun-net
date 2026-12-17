@@ -9,6 +9,7 @@
 #include <QMetaObject>
 #include <QPointer>
 #include <QSet>
+#include <QUrl>
 #include <QUuid>
 
 #ifndef NOMINMAX
@@ -170,6 +171,40 @@ bool NetController::isNetworkRunning(const et::NetworkProfile& profile) const
 {
     const et::NetworkRuntimeInfo* rt = runtimeForNetwork(profile);
     return rt && rt->running;
+}
+
+QString NetController::meshDisplayName() const
+{
+    if (m_remoteMode && !m_remoteConfig.serverUrl.trimmed().isEmpty()) {
+        QString label = m_remoteConfig.hostname.trimmed();
+        if (label.isEmpty()) {
+            const QUrl u(m_remoteConfig.serverUrl.trimmed());
+            label = u.host().trimmed();
+        }
+        if (label.isEmpty()) {
+            label = m_remoteConfig.serverUrl.trimmed();
+        }
+        return QStringLiteral("远程托管 · %1").arg(label);
+    }
+    const int idx = findNetworkIndexById(m_selectedInstanceId);
+    if (idx >= 0 && !m_networks.at(idx).instanceName.trimmed().isEmpty()) {
+        return m_networks.at(idx).instanceName;
+    }
+    if (!m_networks.isEmpty() && !m_networks.first().instanceName.trimmed().isEmpty()) {
+        return m_networks.first().instanceName;
+    }
+    return QStringLiteral("未配置组网");
+}
+
+QString NetController::meshConfigSummary() const
+{
+    if (m_remoteMode && !m_remoteConfig.serverUrl.trimmed().isEmpty()) {
+        return QStringLiteral("远程配置服务器 · 外出自动连");
+    }
+    if (!m_networks.isEmpty()) {
+        return QStringLiteral("%1 个组网实例").arg(m_networks.size());
+    }
+    return QStringLiteral("尚未添加组网实例");
 }
 
 QVariantMap NetController::selectedProfile() const
@@ -888,6 +923,7 @@ void NetController::setRemoteMode(bool enabled)
     saveRemoteConfigToDisk();
     saveGeneralSettings();
     emit remoteStateChanged();
+    emit meshSelectionChanged();
 }
 
 void NetController::saveAndStartRemoteServer(const QVariantMap& cfg)
@@ -899,6 +935,7 @@ void NetController::saveAndStartRemoteServer(const QVariantMap& cfg)
     saveRemoteConfigToDisk();
     saveGeneralSettings();
     emit remoteStateChanged();
+    emit meshSelectionChanged();
 
     const QPointer<NetController> self(this);
     enqueueTask([this, self]() {
@@ -918,6 +955,7 @@ void NetController::stopRemoteServer()
     saveRemoteConfigToDisk();
     saveGeneralSettings();
     emit remoteStateChanged();
+    emit meshSelectionChanged();
 
     const QPointer<NetController> self(this);
     enqueueTask([this, self]() {

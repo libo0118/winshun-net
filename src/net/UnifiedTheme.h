@@ -12,7 +12,7 @@ namespace net {
 
 inline QString defaultPageBaseHex(bool dark)
 {
-    return dark ? QStringLiteral("#FF111317") : QStringLiteral("#FFECEEF2");
+    return dark ? QStringLiteral("#FF111317") : QStringLiteral("#FFEDF0F5");
 }
 
 inline QString formatOpaqueHex(const QColor& color)
@@ -69,21 +69,21 @@ struct ThemeData {
     {
         ThemeData t;
         t.dark = false;
-        t.background = QStringLiteral("#FFECEEF2");
-        t.layer = QStringLiteral("#FFFAFBFD");
-        t.page = QStringLiteral("#FFECEEF2");
-        t.windowEdge = QStringLiteral("#FFD5D9E2");
-        t.divider = QStringLiteral("#17181B20");
+        t.background = QStringLiteral("#FFEDF0F5");
+        t.layer = QStringLiteral("#FFFFFFFF");
+        t.page = QStringLiteral("#FFEDF0F5");
+        t.windowEdge = QStringLiteral("#FFD5DCE6");
+        t.divider = QStringLiteral("#130F172A");
         t.text = QStringLiteral("#FF181B20");
         t.subtext = QStringLiteral("#FF636B78");
         t.faint = QStringLiteral("#FF8C94A2");
         t.hover = QStringLiteral("#0C181B20");
         t.pressed = QStringLiteral("#16181B20");
-        t.control = QStringLiteral("#FFF0F2F6");
-        t.controlHover = QStringLiteral("#FFE5E8EE");
-        t.controlBorder = QStringLiteral("#17181B20");
+        t.control = QStringLiteral("#FFF2F5F9");
+        t.controlHover = QStringLiteral("#FFE6EBF2");
+        t.controlBorder = QStringLiteral("#130F172A");
         t.inputFocused = QStringLiteral("#FF1D68F5");
-        t.menuBackground = QStringLiteral("#FFFAFBFD");
+        t.menuBackground = QStringLiteral("#FFFFFFFF");
         t.menuHover = QStringLiteral("#0C181B20");
         t.accent = QStringLiteral("#FF1D68F5");
         t.accentFill = QStringLiteral("#FF1D68F5");
@@ -166,6 +166,7 @@ class UnifiedTheme : public QObject {
     Q_PROPERTY(QColor cardSurface READ cardSurface NOTIFY changed)
     Q_PROPERTY(QColor insetSurface READ insetSurface NOTIFY changed)
     Q_PROPERTY(QColor hairline READ hairline NOTIFY changed)
+    Q_PROPERTY(QColor cardBorder READ cardBorder NOTIFY changed)
     Q_PROPERTY(QColor accentSoft READ accentSoft NOTIFY changed)
     Q_PROPERTY(QColor cardShadow READ cardShadow NOTIFY changed)
     Q_PROPERTY(QColor delayGood READ delayGood NOTIFY changed)
@@ -239,6 +240,7 @@ public:
     QColor cardSurface() const;
     QColor insetSurface() const;
     QColor hairline() const;
+    QColor cardBorder() const;
     QColor accentSoft() const;
     QColor cardShadow() const;
     QColor delayGood() const;

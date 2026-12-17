@@ -74,7 +74,6 @@ Item {
                     text: String(controller.profileModel.count)
                     color: theme.subtext
                     font.pixelSize: theme.fontSizeSmall
-                    font.family: "Consolas"
                 }
 
                 Item { Layout.fillWidth: true }
@@ -350,14 +349,12 @@ Item {
                                                 text: String(model.usageText || "")
                                                 color: theme.subtext
                                                 font.pixelSize: theme.fontSizeCaption
-                                                font.family: "Consolas"
                                                 elide: Text.ElideRight
                                             }
                                             Text {
                                                 text: Math.round(profCard.pct) + "%"
                                                 color: profCard.pct >= 90 ? theme.delayBad : theme.subtext
                                                 font.pixelSize: theme.fontSizeCaption
-                                                font.family: "Consolas"
                                             }
                                         }
                                     }

@@ -12,6 +12,7 @@
 #include <QJsonObject>
 #include <QMetaObject>
 #include <QPointer>
+#include <QSet>
 #include <QTimeZone>
 #include <QUuid>
 
@@ -76,6 +77,106 @@ QString normalizeProfileFileName(const QString& id)
     return clean + QStringLiteral(".yaml");
 }
 
+struct ResolvedLeafProxy {
+    QString nodeName;
+    int delayMs = -1;
+};
+
+ResolvedLeafProxy resolveActiveLeafProxy(
+    const QList<mh::ProxyGroupInfo>& groups,
+    const QString& preferredGroupName)
+{
+    ResolvedLeafProxy out;
+    if (groups.isEmpty()) {
+        return out;
+    }
+
+    auto findGroup = [&groups](const QString& name) -> const mh::ProxyGroupInfo* {
+        for (const mh::ProxyGroupInfo& g : groups) {
+            if (g.name == name) {
+                return &g;
+            }
+        }
+        return nullptr;
+    };
+
+    auto findNodeDelay = [&groups](const mh::ProxyGroupInfo* group, const QString& nodeName) -> int {
+        if (group) {
+            for (const mh::ProxyNodeInfo& n : group->nodes) {
+                if (n.name == nodeName && n.delayMs >= 0) {
+                    return n.delayMs;
+                }
+            }
+        }
+        for (const mh::ProxyGroupInfo& g : groups) {
+            for (const mh::ProxyNodeInfo& n : g.nodes) {
+                if (n.name == nodeName && n.delayMs >= 0) {
+                    return n.delayMs;
+                }
+            }
+        }
+        return -1;
+    };
+
+    const mh::ProxyGroupInfo* curGroup = nullptr;
+    if (!preferredGroupName.isEmpty()) {
+        curGroup = findGroup(preferredGroupName);
+        if (curGroup && curGroup->current.isEmpty()) {
+            curGroup = nullptr;
+        }
+    }
+    if (!curGroup) {
+        for (const mh::ProxyGroupInfo& g : groups) {
+            if (g.selectable && !g.current.isEmpty()) {
+                curGroup = &g;
+                break;
+            }
+        }
+    }
+    if (!curGroup) {
+        for (const mh::ProxyGroupInfo& g : groups) {
+            if (!g.current.isEmpty()) {
+                curGroup = &g;
+                break;
+            }
+        }
+    }
+    if (!curGroup) {
+        return out;
+    }
+
+    QSet<QString> visited;
+    visited.insert(curGroup->name);
+    QString curNode = curGroup->current;
+    int fallbackDelay = findNodeDelay(curGroup, curNode);
+
+    for (int hop = 0; hop < 6; ++hop) {
+        const mh::ProxyGroupInfo* nextGroup = findGroup(curNode);
+        if (!nextGroup || nextGroup->current.isEmpty() || visited.contains(nextGroup->name)) {
+            break;
+        }
+        const int hopDelay = findNodeDelay(curGroup, curNode);
+        if (hopDelay >= 0) {
+            fallbackDelay = hopDelay;
+        }
+        visited.insert(nextGroup->name);
+        curGroup = nextGroup;
+        curNode = nextGroup->current;
+    }
+
+    out.nodeName = curNode;
+    const int leafDelay = findNodeDelay(curGroup, curNode);
+    out.delayMs = (leafDelay >= 0) ? leafDelay : fallbackDelay;
+    return out;
+}
+
+QString activeProxyNodeFallback(const SceneDecision& decision)
+{
+    return decision.proxyTier == QLatin1String("L1")
+        ? decision.matchedAnchorName
+        : QStringLiteral("--");
+}
+
 } // namespace
 
 bool NetController::proxyRunning() const
@@ -115,40 +216,16 @@ QString NetController::activeProfileName() const
 
 QString NetController::activeProxyNode() const
 {
-    if (!m_selectedGroupName.isEmpty()) {
-        for (const mh::ProxyGroupInfo& g : m_proxyGroups) {
-            if (g.name == m_selectedGroupName && !g.current.isEmpty()) {
-                return g.current;
-            }
-        }
+    const ResolvedLeafProxy leaf = resolveActiveLeafProxy(m_proxyGroups, m_selectedGroupName);
+    if (!leaf.nodeName.isEmpty()) {
+        return leaf.nodeName;
     }
-    for (const mh::ProxyGroupInfo& g : m_proxyGroups) {
-        if (g.selectable && !g.current.isEmpty()) {
-            return g.current;
-        }
-    }
-    if (!m_proxyGroups.isEmpty() && !m_proxyGroups.first().current.isEmpty()) {
-        return m_proxyGroups.first().current;
-    }
-    return m_sceneDecision.proxyTier == QLatin1String("L1")
-        ? m_sceneDecision.matchedAnchorName
-        : QStringLiteral("--");
+    return activeProxyNodeFallback(m_sceneDecision);
 }
 
 int NetController::activeProxyDelayMs() const
 {
-    const QString nodeName = activeProxyNode();
-    if (nodeName.isEmpty() || nodeName == QLatin1String("--")) {
-        return -1;
-    }
-    for (const mh::ProxyGroupInfo& g : m_proxyGroups) {
-        for (const mh::ProxyNodeInfo& n : g.nodes) {
-            if (n.name == nodeName && n.delayMs >= 0) {
-                return n.delayMs;
-            }
-        }
-    }
-    return -1;
+    return resolveActiveLeafProxy(m_proxyGroups, m_selectedGroupName).delayMs;
 }
 
 NetController::GatewayEndpoint NetController::resolveGatewayEndpoint() const
