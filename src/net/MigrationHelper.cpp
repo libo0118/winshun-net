@@ -324,6 +324,22 @@ MigrationReport MigrationHelper::migrate(const QString& dataDir, bool overwriteE
             }
         }
 
+        // 1a-2. Copy pre-downloaded GeoIP / GeoSite / ASN databases to prevent cold-start timeout
+        const QDir srcRuntimeDir(QDir(det.mihomoDataDir).filePath(QStringLiteral("runtime")));
+        if (srcRuntimeDir.exists()) {
+            const QString dstRuntimePath = QDir(cleaned).filePath(QStringLiteral("runtime"));
+            QDir().mkpath(dstRuntimePath);
+            const QFileInfoList geoFiles = srcRuntimeDir.entryInfoList(
+                QStringList{QStringLiteral("*.metadb"), QStringLiteral("*.mmdb"), QStringLiteral("*.dat")},
+                QDir::Files | QDir::Readable);
+            for (const QFileInfo& fi : geoFiles) {
+                if (fi.size() > 16384) {
+                    const QString dstGeo = QDir(dstRuntimePath).filePath(fi.fileName());
+                    copyFileSafe(fi.absoluteFilePath(), dstGeo, overwriteExisting);
+                }
+            }
+        }
+
         // 1b. Merge profiles.json
         const QString srcProfilesJson = QDir(det.mihomoDataDir).filePath(QStringLiteral("profiles.json"));
         const QString dstProfilesJson = QDir(cleaned).filePath(QStringLiteral("profiles.json"));

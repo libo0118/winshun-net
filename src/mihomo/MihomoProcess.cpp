@@ -562,7 +562,7 @@ bool MihomoProcess::validateConfig(const QString& workDir, const QString& config
     DWORD exitCode = 1;
     QString output;
     QString launchError;
-    if (!runShortCommand(exe, args, workDir, 8000, &exitCode, &output, &launchError)) {
+    if (!runShortCommand(exe, args, workDir, 45000, &exitCode, &output, &launchError)) {
         if (outError) {
             *outError = launchError;
         }
