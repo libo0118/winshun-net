@@ -161,6 +161,9 @@ Item {
                 UiControls.NetIconButton {
                     visible: toolsRoot.subpage.length > 0
                     iconName: "chevron_left"
+                    tonal: true
+                    buttonSize: 32
+                    iconSize: 16
                     tooltip: "返回"
                     onClicked: controller.toolsSubpage = ""
                 }
@@ -262,6 +265,7 @@ Item {
                 UiControls.NetIconButton {
                     visible: toolsRoot.subpage === "logs" && toolsRoot.logsTabIndex === 0
                     iconName: "trash"
+                    tonal: true
                     dangerStyle: true
                     tooltip: "清空代理日志"
                     enabled: controller.logModel.count > 0
@@ -271,6 +275,7 @@ Item {
                 UiControls.NetIconButton {
                     visible: toolsRoot.subpage === "logs" && toolsRoot.logsTabIndex === 1
                     iconName: "refresh"
+                    tonal: true
                     tooltip: "刷新组网事件"
                     enabled: !controller.busy
                     onClicked: controller.refreshNow()
@@ -398,7 +403,7 @@ Item {
 
                                     ToolMenuRow {
                                         Layout.fillWidth: true
-                                        iconName: "router"
+                                        iconName: "layers"
                                         iconColor: theme.accent
                                         titleText: "代理内核与双子进程管理"
                                         summaryText: "总内存 " + toolsRoot.formatMb(controller.totalMemoryMb)
@@ -779,7 +784,7 @@ Item {
                                         Layout.fillWidth: true
                                         spacing: 1
                                         RowLayout {
-                                            spacing: 8
+                                            spacing: 10
                                             Text {
                                                 text: "启用统一场景引擎"
                                                 color: theme.text
@@ -1116,7 +1121,7 @@ Item {
                                     anchors.rightMargin: 16
                                     spacing: 10
 
-                                    NetIcon { name: "lock"; size: 17; color: theme.subtext }
+                                    NetIcon { name: "wifi"; size: 17; color: theme.subtext }
 
                                     Text {
                                         Layout.fillWidth: true
@@ -1430,11 +1435,11 @@ Item {
                 anchors.fill: parent
                 contentWidth: availableWidth
                 clip: true
-                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded; width: 6 }
+                ScrollBar.vertical.policy: ScrollBar.AsNeeded
 
                 Item {
                     width: networkScroll.availableWidth
-                    implicitHeight: networkCol.implicitHeight + 28
+                    implicitHeight: networkCol.implicitHeight + 16
 
                     ColumnLayout {
                         id: networkCol
@@ -1443,15 +1448,15 @@ Item {
                         anchors.top: parent.top
                         anchors.leftMargin: 22
                         anchors.rightMargin: 22
-                        anchors.topMargin: 4
-                        spacing: 16
+                        anchors.topMargin: 2
+                        spacing: 12
 
                         // Dual Independent Subprocess Health Cards
                         GridLayout {
                             Layout.fillWidth: true
                             columns: toolsRoot.width >= 680 ? 2 : 1
                             columnSpacing: 12
-                            rowSpacing: 12
+                            rowSpacing: 10
 
                             UiControls.NetCard {
                                 Layout.fillWidth: true
@@ -1459,15 +1464,15 @@ Item {
                                 Layout.minimumWidth: 0
                                 elevated: true
                                 customRadius: 20
-                                implicitHeight: proxyProcCol.implicitHeight + 32
+                                implicitHeight: proxyProcCol.implicitHeight + 26
 
                                 ColumnLayout {
                                     id: proxyProcCol
                                     anchors.left: parent.left
                                     anchors.right: parent.right
                                     anchors.top: parent.top
-                                    anchors.margins: 16
-                                    spacing: 10
+                                    anchors.margins: 13
+                                    spacing: 8
 
                                     RowLayout {
                                         Layout.fillWidth: true
@@ -1532,15 +1537,15 @@ Item {
                                 Layout.minimumWidth: 0
                                 elevated: true
                                 customRadius: 20
-                                implicitHeight: meshProcCol.implicitHeight + 32
+                                implicitHeight: meshProcCol.implicitHeight + 26
 
                                 ColumnLayout {
                                     id: meshProcCol
                                     anchors.left: parent.left
                                     anchors.right: parent.right
                                     anchors.top: parent.top
-                                    anchors.margins: 16
-                                    spacing: 10
+                                    anchors.margins: 13
+                                    spacing: 8
 
                                     RowLayout {
                                         Layout.fillWidth: true
@@ -1605,15 +1610,15 @@ Item {
                             Layout.fillWidth: true
                             elevated: true
                             customRadius: 20
-                            implicitHeight: dynRouteCol.implicitHeight + 30
+                            implicitHeight: dynRouteCol.implicitHeight + 24
 
                             ColumnLayout {
                                 id: dynRouteCol
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 anchors.top: parent.top
-                                anchors.margins: 15
-                                spacing: 10
+                                anchors.margins: 12
+                                spacing: 6
 
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -1677,7 +1682,7 @@ Item {
 
                                 Item {
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: 50
+                                    Layout.preferredHeight: 44
                                     RowLayout {
                                         anchors.fill: parent
                                         anchors.leftMargin: 16
@@ -1695,7 +1700,7 @@ Item {
 
                                 Item {
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: 50
+                                    Layout.preferredHeight: 44
                                     RowLayout {
                                         anchors.fill: parent
                                         anchors.leftMargin: 16
@@ -1713,7 +1718,7 @@ Item {
 
                                 Item {
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: 52
+                                    Layout.preferredHeight: 46
                                     RowLayout {
                                         anchors.fill: parent
                                         anchors.leftMargin: 16
@@ -1737,7 +1742,7 @@ Item {
 
                                 Item {
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: 50
+                                    Layout.preferredHeight: 44
                                     RowLayout {
                                         anchors.fill: parent
                                         anchors.leftMargin: 16
@@ -1758,9 +1763,9 @@ Item {
                                     Layout.fillWidth: true
                                     Layout.leftMargin: 16
                                     Layout.rightMargin: 16
-                                    Layout.topMargin: 12
-                                    Layout.bottomMargin: 12
-                                    spacing: 10
+                                    Layout.topMargin: 8
+                                    Layout.bottomMargin: 8
+                                    spacing: 6
 
                                     Text {
                                         text: "L3 外网默认接管与切换清理"
@@ -1797,8 +1802,8 @@ Item {
 
                                 ColumnLayout {
                                     Layout.fillWidth: true
-                                    Layout.margins: 16
-                                    spacing: 10
+                                    Layout.margins: 12
+                                    spacing: 8
 
                                     RowLayout {
                                         Layout.fillWidth: true
@@ -1811,7 +1816,7 @@ Item {
                                             UiControls.NetTextArea {
                                                 id: excludeCidrsArea
                                                 Layout.fillWidth: true
-                                                Layout.preferredHeight: 82
+                                                Layout.preferredHeight: 86
                                                 placeholderText: "10.66.66.0/24"
                                             }
                                         }
@@ -1823,7 +1828,7 @@ Item {
                                             UiControls.NetTextArea {
                                                 id: bypassProcArea
                                                 Layout.fillWidth: true
-                                                Layout.preferredHeight: 82
+                                                Layout.preferredHeight: 86
                                                 placeholderText: "EasyTierWorker.exe"
                                             }
                                         }
@@ -1835,7 +1840,7 @@ Item {
                                             UiControls.NetTextArea {
                                                 id: fakeIpArea
                                                 Layout.fillWidth: true
-                                                Layout.preferredHeight: 82
+                                                Layout.preferredHeight: 86
                                                 placeholderText: "*.lan"
                                             }
                                         }
@@ -1849,7 +1854,7 @@ Item {
                             Layout.fillWidth: true
                             elevated: true
                             customRadius: 20
-                            implicitHeight: 52
+                            implicitHeight: 48
 
                             ToolMenuRow {
                                 anchors.fill: parent
@@ -2133,7 +2138,9 @@ Item {
                                     }
                                     UiControls.NetButton {
                                         compact: true
-                                        subtleStyle: true
+                                        tonalStyle: true
+                                        pill: true
+                                        iconName: "link"
                                         text: "填入官方模板"
                                         onClicked: {
                                             serverUrlField.text = "udp://config-server.easytier.cn:22020/"
@@ -2181,6 +2188,7 @@ Item {
                                         }
                                         UiControls.NetIconButton {
                                             iconName: "copy"
+                                            tonal: true
                                             tooltip: "复制机器码"
                                             enabled: machineIdField.text.length > 0
                                             onClicked: controller.copyText(machineIdField.text)
@@ -2602,7 +2610,19 @@ Item {
                             anchors.centerIn: parent
                             spacing: 8
                             NetIcon { Layout.alignment: Qt.AlignHCenter; name: "log"; size: 28; color: theme.faint }
-                            Text { Layout.alignment: Qt.AlignHCenter; text: "暂无运行日志"; color: theme.subtext; font.pixelSize: theme.fontSizeSmall }
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: "暂无运行日志"
+                                color: theme.text
+                                font.pixelSize: theme.fontSizeBody
+                                font.weight: Font.Bold
+                            }
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: "当场景切换、代理启停或订阅更新发生时，实时日志将显示在此处"
+                                color: theme.subtext
+                                font.pixelSize: theme.fontSizeSmall
+                            }
                         }
 
                         ListView {

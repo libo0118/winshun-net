@@ -237,7 +237,6 @@ ApplicationWindow {
                             : (navMouse.containsMouse ? theme.hover : "transparent")
                         border.width: selected ? 1 : 0
                         border.color: selected ? theme.cardBorder : "transparent"
-                        Behavior on color { ColorAnimation { duration: 90 } }
 
                         // Left active accent indicator (Ocean Blue / Emerald Teal for Mesh)
                         Rectangle {

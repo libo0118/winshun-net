@@ -222,10 +222,11 @@ Item {
                 anchors.rightMargin: 22
                 spacing: 8
 
-                // Left: Multi-Instance Dropdown Trigger (capped <=200px for 880px safety)
+                // Left: Multi-Instance Dropdown Trigger (responsive: up to 280px on 1080px, >=160px on 880px)
                 Rectangle {
                     id: instTrigger
-                    implicitWidth: Math.min(200, instTriggerRow.implicitWidth + 20)
+                    readonly property real maxTriggerWidth: Math.min(280, Math.max(160, meshRoot.width - 560))
+                    implicitWidth: Math.min(maxTriggerWidth, instTriggerRow.implicitWidth + 20)
                     implicitHeight: 36
                     radius: theme.rounded ? 18 : 0
                     color: instTriggerMouse.containsMouse || instanceMenu.visible
@@ -233,12 +234,11 @@ Item {
                         : "transparent"
                     border.width: instTriggerMouse.containsMouse || instanceMenu.visible ? 1 : 0
                     border.color: theme.cardBorder
-                    Behavior on color { ColorAnimation { duration: 90 } }
 
                     RowLayout {
                         id: instTriggerRow
                         anchors.centerIn: parent
-                        width: Math.min(180, implicitWidth)
+                        width: Math.min(instTrigger.maxTriggerWidth - 20, implicitWidth)
                         spacing: 7
 
                         Rectangle {
@@ -366,7 +366,7 @@ Item {
                     visible: meshRoot.activeSubtab !== 0
                     compact: true
                     pill: true
-                    subtleStyle: true
+                    tonalStyle: true
                     text: "校验"
                     enabled: !controller.busy
                     onClicked: {
@@ -930,8 +930,31 @@ Item {
                         elevated: true
                         customRadius: 20
 
+                        // Vertically centered empty state when no peer selected
+                        ColumnLayout {
+                            visible: !meshRoot.selectedPeerObj
+                            anchors.centerIn: parent
+                            width: Math.max(120, parent.width - 32)
+                            spacing: 8
+
+                            NetIcon {
+                                Layout.alignment: Qt.AlignHCenter
+                                name: "info"
+                                size: 26
+                                color: theme.faint
+                            }
+
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: "选择左侧节点查看详情"
+                                color: theme.subtext
+                                font.pixelSize: theme.fontSizeSmall
+                            }
+                        }
+
                         ScrollView {
                             id: detailScroll
+                            visible: Boolean(meshRoot.selectedPeerObj)
                             anchors.fill: parent
                             anchors.margins: 16
                             contentWidth: availableWidth
@@ -941,27 +964,6 @@ Item {
                             ColumnLayout {
                                 width: detailScroll.availableWidth
                                 spacing: 14
-
-                                ColumnLayout {
-                                    visible: !meshRoot.selectedPeerObj
-                                    Layout.fillWidth: true
-                                    Layout.topMargin: 48
-                                    spacing: 8
-
-                                    NetIcon {
-                                        Layout.alignment: Qt.AlignHCenter
-                                        name: "info"
-                                        size: 26
-                                        color: theme.faint
-                                    }
-
-                                    Text {
-                                        Layout.alignment: Qt.AlignHCenter
-                                        text: "选择左侧节点查看详情"
-                                        color: theme.subtext
-                                        font.pixelSize: theme.fontSizeSmall
-                                    }
-                                }
 
                                 ColumnLayout {
                                     id: detailBody
@@ -1858,11 +1860,11 @@ Item {
 
                                 Flow {
                                     Layout.fillWidth: true
-                                    spacing: 6
+                                    spacing: 8
 
                                     UiControls.NetButton {
                                         compact: true
-                                        subtleStyle: true
+                                        tonalStyle: true
                                         pill: true
                                         text: "tcp://public.easytier.cn:11010"
                                         onClicked: {
@@ -1873,7 +1875,7 @@ Item {
 
                                     UiControls.NetButton {
                                         compact: true
-                                        subtleStyle: true
+                                        tonalStyle: true
                                         pill: true
                                         text: "wss://public.easytier.cn:11012"
                                         onClicked: {

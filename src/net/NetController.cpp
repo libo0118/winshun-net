@@ -41,8 +41,10 @@
 #include <psapi.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <vector>
 
@@ -225,12 +227,14 @@ NetController::NetController(
     Protocol* protocol,
     QString dataDir,
     bool standaloneMode,
+    bool deferInitialWindow,
     QObject* parent)
     : QObject(parent)
     , m_protocol(protocol)
     , m_pluginDir(resolvePluginDir())
     , m_dataDir(QDir::cleanPath(std::move(dataDir)))
     , m_standaloneMode(standaloneMode)
+    , m_captureAuditMode(deferInitialWindow)
     , m_isElevated(isProcessElevated())
     , m_hardwareAccelerated(
           qEnvironmentVariable("QT_QUICK_BACKEND").compare(QLatin1String("software"), Qt::CaseInsensitive) != 0
@@ -317,8 +321,10 @@ NetController::NetController(
 
     if (m_standaloneMode) {
         m_initialized = true;
-        syncNetworkWatcherState();
-        showWindow();
+        if (!m_captureAuditMode) {
+            syncNetworkWatcherState();
+            showWindow();
+        }
         if (m_sceneSettings.enabled) {
             QTimer::singleShot(150, this, [this]() {
                 evaluateSceneAsync(false, true);
@@ -678,6 +684,12 @@ void NetController::startPageCaptureAudit(const QString& outDir)
     m_captureAuditMode = true;
     QDir().mkpath(targetDir);
 
+    // Apply light theme BEFORE creating QQuickWindow so the very first frame renders in light mode
+    // with zero initial dark->light flash or theme transition artifacts.
+    if (m_theme) {
+        m_theme->updateFromAppearance(QStringLiteral("zh"), QStringLiteral("light"), QJsonObject{});
+    }
+
     if (!ensureWindow()) {
         std::fprintf(stderr, "[net][audit] Failed to initialize QQuickWindow for --capture-pages.\n");
         std::fflush(stderr);
@@ -685,9 +697,6 @@ void NetController::startPageCaptureAudit(const QString& outDir)
         return;
     }
 
-    if (m_theme) {
-        m_theme->updateFromAppearance(QStringLiteral("zh"), QStringLiteral("light"), QJsonObject{});
-    }
     m_window->resize(1080, 720);
     showWindow();
     m_window->resize(1080, 720);
@@ -758,8 +767,21 @@ void NetController::startPageCaptureAudit(const QString& outDir)
             std::fflush(stderr);
             const int exitCode = (state->savedCount == steps->size()) ? 0 : 1;
             *runStep = nullptr;
+            // Safety watchdog so detached connectivity probe threads or Qt teardown
+            // can never hang headless capture scripts.
+            std::thread([exitCode]() {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+                std::_Exit(exitCode);
+            }).detach();
+            QTimer::singleShot(1500, QCoreApplication::instance(), [exitCode]() {
+                std::_Exit(exitCode);
+            });
             self->beginShutdown();
-            QCoreApplication::exit(exitCode);
+            if (exitCode == 0) {
+                QCoreApplication::quit();
+            } else {
+                QCoreApplication::exit(exitCode);
+            }
             return;
         }
 
@@ -788,7 +810,7 @@ void NetController::startPageCaptureAudit(const QString& outDir)
         QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
         const qint64 switchMs = switchTimer.elapsed();
 
-        const int settleMs = themeChanged ? 520 : 420;
+        const int settleMs = (state->index == 0) ? 1200 : ((themeChanged || step.dark) ? 500 : 420);
         QTimer::singleShot(settleMs, self.data(), [self, steps, state, runStep, step, switchMs]() {
             if (!self || self->m_shuttingDown) {
                 return;

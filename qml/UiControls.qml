@@ -29,8 +29,6 @@ Item {
             ? accentColor
             : (elevated ? theme.cardBorder : "transparent")
 
-        Behavior on color { ColorAnimation { duration: 100 } }
-
         // Dual-layer soft non-shader elevation shadows (zero MultiEffect)
         Rectangle {
             z: -2
@@ -130,7 +128,6 @@ Item {
                                         : (netBtn.down ? theme.insetSurface : (netBtn.hovered ? theme.insetSurface : theme.cardSurface))))))))
             border.width: (!netBtn.enabled && !netBtn.subtleStyle) ? 1 : 0
             border.color: (!netBtn.enabled && !netBtn.subtleStyle) ? theme.cardBorder : "transparent"
-            Behavior on color { ColorAnimation { duration: 90 } }
         }
     }
 
@@ -199,7 +196,6 @@ Item {
                                 : (netIconBtn.down ? theme.insetSurface : (netIconBtn.hovered ? theme.hover : "transparent"))))))
             border.width: (netIconBtn.tonal && !netIconBtn.active && !netIconBtn.primaryStyle) ? 1 : 0
             border.color: (netIconBtn.tonal && !netIconBtn.active && !netIconBtn.primaryStyle) ? theme.cardBorder : "transparent"
-            Behavior on color { ColorAnimation { duration: 90 } }
         }
     }
 
@@ -329,11 +325,16 @@ Item {
             y: Math.floor((netSw.height - height) / 2)
             radius: theme.rounded ? Math.floor(height / 2) : 2
             color: !netSw.enabled
-                ? theme.withAlpha(netSw.checked ? netSw.activeColor : theme.insetSurface, 0.55)
-                : (netSw.checked ? netSw.activeColor : theme.insetSurface)
+                ? (netSw.checked
+                    ? theme.withAlpha(netSw.activeColor, 0.45)
+                    : (theme.dark ? "#2B303A" : "#DCE2EC"))
+                : (netSw.checked
+                    ? netSw.activeColor
+                    : (theme.dark ? theme.insetSurface : "#CFD6E2"))
             border.width: !netSw.checked ? 1 : 0
-            border.color: !netSw.checked ? theme.cardBorder : "transparent"
-            Behavior on color { ColorAnimation { duration: 120 } }
+            border.color: !netSw.checked
+                ? (theme.dark ? theme.cardBorder : "#BAC3D3")
+                : "transparent"
 
             Rectangle {
                 width: 20
@@ -387,7 +388,6 @@ Item {
                 : (netCb.hovered && netCb.enabled ? theme.insetSurface : theme.cardSurface)
             border.width: netCb.checked ? 0 : 1
             border.color: netCb.hovered ? netCb.activeColor : theme.hairline
-            Behavior on color { ColorAnimation { duration: 90 } }
 
             NetIcon {
                 visible: netCb.checked
@@ -628,7 +628,6 @@ Item {
                         : (segMouse.containsMouse && segBar.enabled ? theme.hover : "transparent")
                     border.width: (isActive && segBar.surfacePill) ? 1 : 0
                     border.color: (isActive && segBar.surfacePill) ? theme.cardBorder : "transparent"
-                    Behavior on color { ColorAnimation { duration: 100 } }
 
                     Row {
                         id: segInner
@@ -881,11 +880,14 @@ Item {
         property string iconOverride: ""
         property color accentColor: theme.accentFill
         property color idleColor: theme.accentSoft
+        property color idleFillColor: "transparent"
+        property color idleHoverColor: "transparent"
         property color iconColor: theme.accentText
         property color idleIconColor: theme.accent
         signal clicked()
 
         readonly property bool isOn: active || running
+        readonly property bool isMeshAccent: accentColor == theme.meshAccent
         readonly property bool hasCaption: caption.length > 0
         readonly property real cookieDiameter: hasCaption
             ? Math.max(52, Math.min(64, width, height - 20))
@@ -896,14 +898,22 @@ Item {
 
         readonly property string cookie9Svg: "M 97.40 50.00 C 97.40 52.49 94.20 55.27 92.35 57.47 C 90.49 59.67 87.12 60.86 86.27 63.20 C 85.42 65.54 87.23 68.62 87.24 71.50 C 87.25 74.38 87.91 78.56 86.31 80.47 C 84.71 82.37 80.47 82.45 77.64 82.94 C 74.80 83.43 71.46 82.18 69.30 83.43 C 67.14 84.67 66.55 88.20 64.71 90.41 C 62.86 92.62 60.68 96.25 58.23 96.68 C 55.78 97.11 52.49 94.44 50.00 93.00 C 47.51 91.56 45.75 88.45 43.30 88.01 C 40.85 87.58 38.13 89.90 35.29 90.41 C 32.46 90.91 28.46 92.29 26.30 91.05 C 24.14 89.81 23.34 85.65 22.36 82.94 C 21.38 80.23 22.03 76.72 20.43 74.81 C 18.83 72.90 15.26 72.93 12.76 71.50 C 10.27 70.07 6.31 68.55 5.46 66.21 C 4.61 63.87 6.66 60.17 7.65 57.47 C 8.64 54.76 11.40 52.49 11.40 50.00 C 11.40 47.51 8.64 45.24 7.65 42.53 C 6.66 39.83 4.61 36.13 5.46 33.79 C 6.31 31.45 10.27 29.93 12.76 28.50 C 15.26 27.07 18.83 27.10 20.43 25.19 C 22.03 23.28 21.38 19.77 22.36 17.06 C 23.34 14.35 24.14 10.19 26.30 8.95 C 28.46 7.71 32.46 9.09 35.29 9.59 C 38.13 10.10 40.85 12.42 43.30 11.99 C 45.75 11.55 47.51 8.44 50.00 7.00 C 52.49 5.56 55.78 2.89 58.23 3.32 C 60.68 3.75 62.86 7.38 64.71 9.59 C 66.55 11.80 67.14 15.33 69.30 16.57 C 71.46 17.82 74.80 16.57 77.64 17.06 C 80.47 17.55 84.71 17.63 86.31 19.53 C 87.91 21.44 87.25 25.62 87.24 28.50 C 87.23 31.38 85.42 34.46 86.27 36.80 C 87.12 39.14 90.49 40.33 92.35 42.53 C 94.20 44.73 97.40 47.51 97.40 50.00 Z"
 
-        // Pure fill only (strokeWidth permanently 0 to prevent CurveRenderer multi-cusp stroke spikes)
+        // Crisp opaque soft-solid fill (strokeWidth permanently 0, no semi-transparent washout)
+        readonly property color resolvedIdleFill: idleFillColor.a > 0.01
+            ? idleFillColor
+            : (isMeshAccent
+                ? (theme.dark ? "#143A37" : "#DCF4F0")
+                : (theme.dark ? "#1C3159" : "#E3EEFF"))
+        readonly property color resolvedIdleHover: idleHoverColor.a > 0.01
+            ? idleHoverColor
+            : (isMeshAccent
+                ? (theme.dark ? "#1B4D49" : "#C9ECE6")
+                : (theme.dark ? "#254173" : "#D0E3FF"))
         readonly property color fillCol: !enabled
             ? theme.insetSurface
             : (isOn
                 ? (fabMouse.containsMouse ? theme.withAlpha(accentColor, 0.88) : accentColor)
-                : (fabMouse.containsMouse
-                    ? theme.withAlpha(accentColor, theme.dark ? 0.38 : 0.28)
-                    : theme.withAlpha(accentColor, theme.dark ? 0.28 : 0.20)))
+                : (fabMouse.containsMouse ? resolvedIdleHover : resolvedIdleFill))
         readonly property color effectiveIconCol: !enabled
             ? theme.faint
             : (isOn ? iconColor : idleIconColor)
@@ -930,7 +940,6 @@ Item {
                         strokeColor: "transparent"
                         strokeWidth: 0
                         fillColor: scallopedFab.fillCol
-                        Behavior on fillColor { ColorAnimation { duration: 120 } }
                         PathSvg { path: scallopedFab.cookie9Svg }
                     }
                 }

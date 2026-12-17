@@ -1,14 +1,11 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import QtQuick.Shapes
 
 Item {
     id: dashRoot
 
     property int bottomListTab: 0 // 0 = 实时连接, 1 = 组网节点
-
-    readonly property string cookie12Svg: "M 97.50 50.00 C 97.50 51.89 94.69 53.97 93.13 55.68 C 91.57 57.38 88.64 58.40 88.15 60.22 C 87.66 62.05 89.69 64.39 90.19 66.65 C 90.69 68.90 92.08 72.11 91.14 73.75 C 90.19 75.39 86.71 75.78 84.51 76.48 C 82.31 77.18 79.27 76.59 77.93 77.93 C 76.59 79.27 77.18 82.31 76.48 84.51 C 75.78 86.71 75.39 90.19 73.75 91.14 C 72.11 92.08 68.90 90.69 66.65 90.19 C 64.39 89.69 62.05 87.66 60.22 88.15 C 58.40 88.64 57.38 91.57 55.68 93.13 C 53.97 94.69 51.89 97.50 50.00 97.50 C 48.11 97.50 46.03 94.69 44.32 93.13 C 42.62 91.57 41.60 88.64 39.78 88.15 C 37.95 87.66 35.61 89.69 33.35 90.19 C 31.10 90.69 27.89 92.08 26.25 91.14 C 24.61 90.19 24.22 86.71 23.52 84.51 C 22.82 82.31 23.41 79.27 22.07 77.93 C 20.73 76.59 17.69 77.18 15.49 76.48 C 13.29 75.78 9.81 75.39 8.86 73.75 C 7.92 72.11 9.31 68.90 9.81 66.65 C 10.31 64.39 12.34 62.05 11.85 60.22 C 11.36 58.40 8.43 57.38 6.87 55.68 C 5.31 53.97 2.50 51.89 2.50 50.00 C 2.50 48.11 5.31 46.03 6.87 44.32 C 8.43 42.62 11.36 41.60 11.85 39.78 C 12.34 37.95 10.31 35.61 9.81 33.35 C 9.31 31.10 7.92 27.89 8.86 26.25 C 9.81 24.61 13.29 24.22 15.49 23.52 C 17.69 22.82 20.73 23.41 22.07 22.07 C 23.41 20.73 22.82 17.69 23.52 15.49 C 24.22 13.29 24.61 9.81 26.25 8.86 C 27.89 7.92 31.10 9.31 33.35 9.81 C 35.61 10.31 37.95 12.34 39.78 11.85 C 41.60 11.36 42.62 8.43 44.32 6.87 C 46.03 5.31 48.11 2.50 50.00 2.50 C 51.89 2.50 53.97 5.31 55.68 6.87 C 57.38 8.43 58.40 11.36 60.22 11.85 C 62.05 12.34 64.39 10.31 66.65 9.81 C 68.90 9.31 72.11 7.92 73.75 8.86 C 75.39 9.81 75.78 13.29 76.48 15.49 C 77.18 17.69 76.59 20.73 77.93 22.07 C 79.27 23.41 82.31 22.82 84.51 23.52 C 86.71 24.22 90.19 24.61 91.14 26.25 C 92.08 27.89 90.69 31.10 90.19 33.35 C 89.69 35.61 87.66 37.95 88.15 39.78 C 88.64 41.60 91.57 42.62 93.13 44.32 C 94.69 46.03 97.50 48.11 97.50 50.00 Z"
 
     readonly property var meshRt: controller.selectedRuntime || ({})
     readonly property var meshProf: controller.selectedProfile || ({})
@@ -186,7 +183,6 @@ Item {
                         ? theme.insetSurface : theme.surface
                     border.width: 1
                     border.color: theme.cardBorder
-                    Behavior on color { ColorAnimation { duration: 90 } }
 
                     Row {
                         id: scenePillRow
@@ -265,27 +261,6 @@ Item {
                     height: 156
                     elevated: true
                     customRadius: 24
-
-                    Item {
-                        anchors.fill: parent
-                        clip: true
-
-                        Shape {
-                            width: 100
-                            height: 100
-                            x: parent.width - 148
-                            y: -48
-                            preferredRendererType: controller.hardwareAccelerated ? Shape.CurveRenderer : Shape.GeometryRenderer
-                            transform: Scale { xScale: 2.15; yScale: 2.15 }
-
-                            ShapePath {
-                                strokeColor: "transparent"
-                                strokeWidth: 0
-                                fillColor: theme.tonalBlob
-                                PathSvg { path: dashRoot.cookie12Svg }
-                            }
-                        }
-                    }
 
                     RowLayout {
                         anchors.fill: parent
@@ -421,27 +396,6 @@ Item {
                     height: 156
                     elevated: true
                     customRadius: 24
-
-                    Item {
-                        anchors.fill: parent
-                        clip: true
-
-                        Shape {
-                            width: 100
-                            height: 100
-                            x: parent.width - 148
-                            y: -48
-                            preferredRendererType: controller.hardwareAccelerated ? Shape.CurveRenderer : Shape.GeometryRenderer
-                            transform: Scale { xScale: 2.15; yScale: 2.15 }
-
-                            ShapePath {
-                                strokeColor: "transparent"
-                                strokeWidth: 0
-                                fillColor: theme.meshBlob
-                                PathSvg { path: dashRoot.cookie12Svg }
-                            }
-                        }
-                    }
 
                     RowLayout {
                         anchors.fill: parent
@@ -1357,7 +1311,6 @@ Item {
                                     height: 34
                                     radius: theme.rounded ? 10 : 0
                                     color: grpRowMouse.containsMouse ? theme.insetSurface : theme.cardSurface
-                                    Behavior on color { ColorAnimation { duration: 90 } }
 
                                     RowLayout {
                                         anchors.fill: parent

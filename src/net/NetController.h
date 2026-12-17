@@ -158,12 +158,13 @@ public:
         Protocol* protocol,
         QString dataDir,
         bool standaloneMode,
+        bool deferInitialWindow = false,
         QObject* parent = nullptr);
     ~NetController() override;
 
     // Global getters
     UnifiedTheme* theme() const { return m_theme; }
-    QString appVersion() const { return QStringLiteral("1.0.2"); }
+    QString appVersion() const { return QStringLiteral("1.0.3"); }
     bool isElevated() const { return m_isElevated; }
     bool hardwareAccelerated() const { return m_hardwareAccelerated; }
     bool standaloneMode() const { return m_standaloneMode; }

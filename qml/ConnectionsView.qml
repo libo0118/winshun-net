@@ -391,11 +391,12 @@ Item {
                 ColumnLayout {
                     visible: connRoot.selectedConn === null
                     anchors.centerIn: parent
+                    width: Math.max(180, parent.width - 40)
                     spacing: 8
 
                     NetIcon {
                         Layout.alignment: Qt.AlignHCenter
-                        name: "connections"
+                        name: "info"
                         size: 28
                         color: theme.faint
                     }
@@ -405,6 +406,16 @@ Item {
                         text: "选择连接查看详情"
                         color: theme.subtext
                         font.pixelSize: theme.fontSizeSmall
+                        font.weight: Font.Bold
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        text: "点击左侧任意连接查看链路与流量明细"
+                        color: theme.faint
+                        font.pixelSize: theme.fontSizeCaption
                     }
                 }
 

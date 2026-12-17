@@ -124,37 +124,37 @@ Item {
                 anchors.rightMargin: 22
                 spacing: 10
 
-                // Native FlClash Title Dropdown Menu (0 extra vertical height, elides cleanly on 880px)
+                // Native FlClash Title Dropdown Menu (non-circular RowLayout, zero false elide on 1080px)
                 Rectangle {
                     id: sourceTitleBtn
-                    Layout.maximumWidth: Math.max(140, proxiesRoot.width - (proxiesRoot.searchOpen ? 410 : 180))
-                    implicitWidth: Math.min(sourceTitleRow.implicitWidth + 14, Layout.maximumWidth)
+                    readonly property int maxTitleW: Math.max(140, proxiesRoot.width - (proxiesRoot.searchOpen ? 410 : 180))
+                    Layout.maximumWidth: maxTitleW
+                    implicitWidth: Math.min(sourceTitleRow.implicitWidth + 14, maxTitleW)
                     implicitHeight: 36
                     radius: theme.rounded ? 10 : 0
                     color: sourceTitleMouse.containsMouse || sourcePopup.visible
                         ? theme.hover : "transparent"
-                    Behavior on color { ColorAnimation { duration: 90 } }
 
-                    Row {
+                    RowLayout {
                         id: sourceTitleRow
-                        anchors.centerIn: parent
+                        anchors.fill: parent
+                        anchors.leftMargin: 7
+                        anchors.rightMargin: 7
                         spacing: 6
 
                         Text {
-                            width: Math.min(implicitWidth, Math.max(80, sourceTitleBtn.width - 36))
+                            Layout.maximumWidth: Math.max(100, sourceTitleBtn.maxTitleW - 36)
                             text: proxiesRoot.titleDisplayText
                             color: theme.text
                             font.pixelSize: theme.fontSizeTitle
                             font.weight: Font.Bold
                             elide: Text.ElideRight
-                            anchors.verticalCenter: parent.verticalCenter
                         }
 
                         NetIcon {
                             name: "chevron_down"
                             size: 16
                             color: theme.subtext
-                            anchors.verticalCenter: parent.verticalCenter
                         }
                     }
 
@@ -307,7 +307,6 @@ Item {
                             : (pillMouse.containsMouse ? theme.insetSurface : theme.surface)
                         border.width: isSel ? 0 : 1
                         border.color: isSel ? "transparent" : theme.cardBorder
-                        Behavior on color { ColorAnimation { duration: 100 } }
 
                         Text {
                             id: pillLbl

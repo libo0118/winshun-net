@@ -34,7 +34,6 @@ namespace {
 
 void stderrMessageHandler(QtMsgType type, const QMessageLogContext& ctx, const QString& msg)
 {
-    Q_UNUSED(ctx);
     const char* tag = "info";
     switch (type) {
     case QtDebugMsg: tag = "debug"; break;
@@ -44,7 +43,11 @@ void stderrMessageHandler(QtMsgType type, const QMessageLogContext& ctx, const Q
     case QtFatalMsg: tag = "fatal"; break;
     }
     const QByteArray utf8 = msg.toUtf8();
-    std::fprintf(stderr, "[net][%s] %s\n", tag, utf8.constData());
+    if (ctx.file && ctx.file[0] != '\0') {
+        std::fprintf(stderr, "[net][%s] (%s:%d) %s\n", tag, ctx.file, ctx.line, utf8.constData());
+    } else {
+        std::fprintf(stderr, "[net][%s] %s\n", tag, utf8.constData());
+    }
     std::fflush(stderr);
     if (type == QtFatalMsg) {
         std::abort();
@@ -203,7 +206,7 @@ int main(int argc, char* argv[])
     QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("NetPlugin"));
     QCoreApplication::setOrganizationName(QStringLiteral("libo0118"));
-    QCoreApplication::setApplicationVersion(QStringLiteral("1.0.2"));
+    QCoreApplication::setApplicationVersion(QStringLiteral("1.0.3"));
     app.setWindowIcon(QIcon(QStringLiteral(":/net/icon.png")));
     app.setQuitOnLastWindowClosed(standalone);
 
@@ -222,8 +225,9 @@ int main(int argc, char* argv[])
         initialDataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     }
 
-    net::NetController controller(protocol.get(), initialDataDir, standalone);
-    if (!capturePagesDir.isEmpty()) {
+    const bool captureAudit = !capturePagesDir.isEmpty();
+    net::NetController controller(protocol.get(), initialDataDir, standalone, captureAudit);
+    if (captureAudit) {
         controller.startPageCaptureAudit(capturePagesDir);
     }
     if (protocol) {
