@@ -1,0 +1,185 @@
+{
+  "$schema": "https://raw.githubusercontent.com/LingCore/WinShun-plugins/main/schema/plugin.schema.json",
+  "manifest": 1,
+  "id": "libo0118.net",
+  "name": {
+    "zh": "Win顺 智能网络",
+    "en": "WinShun Smart Network"
+  },
+  "version": "1.0.0",
+  "minWinShun": "0.25.0",
+  "description": {
+    "zh": "双引擎融合插件：集成 Mihomo Meta 自适应代理（L1/L2/L3）与 EasyTier 异地组网（按需独立子进程），统一场景感知协同、动态路由防冲突、多订阅与节点测速、WireGuard VPN Portal 及旧插件配置一键迁移。",
+    "en": "Unified dual-engine networking plugin combining Mihomo Meta adaptive proxy (L1/L2/L3) and EasyTier mesh VPN (on-demand isolated worker) with shared scene intelligence, automatic route deconfliction, and one-click migration."
+  },
+  "author": "libo0118",
+  "homepage": "https://github.com/libo0118/winshun-net",
+  "license": "MIT",
+  "icon": "icon.png",
+  "runtime": {
+    "mode": "resident",
+    "program": "NetPlugin.exe",
+    "qt": "host",
+    "qtVersion": "6.12.0",
+    "start": "eager",
+    "sandbox": "normal",
+    "timeoutMs": 3000,
+    "debounceMs": 0,
+    "idleExitSec": 0,
+    "memoryMB": 512,
+    "encoding": "utf-8"
+  },
+  "permissions": [
+    "ui",
+    "elevated",
+    "processes",
+    "network",
+    "network:listen",
+    "notifications",
+    "system:settings"
+  ],
+  "trayMenu": {
+    "zh": "Win顺 智能网络",
+    "en": "WinShun Smart Network"
+  },
+  "settingsWindow": true,
+  "commands": [
+    {
+      "id": "net",
+      "keyword": ["net", "network", "智能网络", "网络"],
+      "title": {
+        "zh": "Win顺 智能网络",
+        "en": "WinShun Smart Network"
+      },
+      "description": {
+        "zh": "查看统一网络场景（家里/公司/外出）、切换代理/组网模式或打开控制面板",
+        "en": "Inspect unified network scene, switch proxy or mesh modes, or open the dashboard"
+      },
+      "hint": {
+        "zh": "输入场景、代理模式或组网名筛选；Enter 执行，Shift+Enter 打开控制面板",
+        "en": "Filter by scene, proxy mode, or mesh network; Enter runs action, Shift+Enter opens panel"
+      },
+      "icon": "ph:planet",
+      "mode": "list",
+      "actions": [
+        {
+          "id": "default",
+          "title": {
+            "zh": "执行",
+            "en": "Run"
+          },
+          "key": "Enter"
+        },
+        {
+          "id": "open-panel",
+          "title": {
+            "zh": "打开控制面板",
+            "en": "Open Dashboard"
+          },
+          "key": "Shift+Enter"
+        }
+      ]
+    },
+    {
+      "id": "px",
+      "keyword": ["px", "mihomo", "proxy", "clash", "代理", "科学上网"],
+      "title": {
+        "zh": "Mihomo 自适应代理",
+        "en": "Mihomo Adaptive Proxy"
+      },
+      "description": {
+        "zh": "查看 L1/L2/L3 代理状态、切换出站模式/节点或打开代理控制面板",
+        "en": "Inspect L1/L2/L3 proxy state, switch outbound mode or nodes, or open proxy dashboard"
+      },
+      "hint": {
+        "zh": "输入规则/全局/直连或节点名筛选；Enter 执行，Shift+Enter 打开控制面板",
+        "en": "Type rule/global/direct or node name; Enter runs action, Shift+Enter opens panel"
+      },
+      "icon": "ph:globe-hemisphere-east",
+      "mode": "list",
+      "actions": [
+        {
+          "id": "default",
+          "title": {
+            "zh": "执行",
+            "en": "Run"
+          },
+          "key": "Enter"
+        },
+        {
+          "id": "open-panel",
+          "title": {
+            "zh": "打开控制面板",
+            "en": "Open Dashboard"
+          },
+          "key": "Shift+Enter"
+        }
+      ]
+    },
+    {
+      "id": "et",
+      "keyword": ["et", "easytier", "组网", "异地组网", "vpn", "mesh"],
+      "title": {
+        "zh": "EasyTier 异地组网",
+        "en": "EasyTier Mesh"
+      },
+      "description": {
+        "zh": "查看并启停 EasyTier 异地组网实例、监控对等节点或打开组网面板",
+        "en": "Inspect and toggle EasyTier mesh instances, monitor peers, or open mesh view"
+      },
+      "hint": {
+        "zh": "输入组网名称、虚拟 IP 或关键词筛选；Enter 执行，Shift+Enter 打开控制面板",
+        "en": "Type network name, virtual IP, or keyword; Enter runs action, Shift+Enter opens panel"
+      },
+      "icon": "ph:share-network",
+      "mode": "list",
+      "actions": [
+        {
+          "id": "default",
+          "title": {
+            "zh": "执行",
+            "en": "Run"
+          },
+          "key": "Enter"
+        },
+        {
+          "id": "open-panel",
+          "title": {
+            "zh": "打开控制面板",
+            "en": "Open Dashboard"
+          },
+          "key": "Shift+Enter"
+        }
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "autoStartAdaptive",
+      "type": "bool",
+      "title": {
+        "zh": "启动时自动运行统一场景引擎与 L1/L2/L3 自适应代理",
+        "en": "Auto-run unified scene engine and L1/L2/L3 adaptive proxy on startup"
+      },
+      "default": true
+    },
+    {
+      "key": "autoStartSaved",
+      "type": "bool",
+      "title": {
+        "zh": "外部网络下自动拉起已启用的 EasyTier 组网实例",
+        "en": "Auto-start enabled EasyTier mesh instances on external networks"
+      },
+      "default": true
+    },
+    {
+      "key": "autoSyncMeshRoutes",
+      "type": "bool",
+      "title": {
+        "zh": "自动将 EasyTier 虚拟与代理网段同步为 Mihomo 排除路由",
+        "en": "Automatically sync EasyTier virtual and proxy CIDRs into Mihomo bypass rules"
+      },
+      "default": true
+    }
+  ]
+}

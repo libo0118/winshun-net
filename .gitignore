@@ -1,0 +1,9 @@
+build/
+dist/
+_local/
+*.wsplugin
+*.user
+__pycache__/
+*.pyc
+.vs/
+CMakeUserPresets.json

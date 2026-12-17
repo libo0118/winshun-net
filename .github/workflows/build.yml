@@ -1,0 +1,150 @@
+name: 构建并打包 Win顺 智能网络双引擎插件
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      rebuild_ffi:
+        description: "忽略预编译 Release，从 EasyTier 源码重新编译 easytier_ffi.dll"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Windows x64 MSVC Release
+    runs-on: windows-2022
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 配置 Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 校验 plugin.json 清单与图标
+        run: python -B ci/validate_manifest.py
+
+      - name: 缓存 Qt 6.12.0 SDK 归档
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/qt-sdk-cache
+          key: qt612-msvc-${{ hashFiles('ci/qt-sdk.json') }}
+
+      - name: 安装并校验 Qt 6.12.0 SDK
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check py7zr==1.1.4
+          python -B ci/install_qt.py --output "${{ runner.temp }}/qt612" --cache "${{ runner.temp }}/qt-sdk-cache" --github-env
+
+      - name: 缓存 Mihomo 内核与 Wintun 驱动依赖
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/mihomo-core-cache
+          key: mihomo-core-${{ hashFiles('ci/mihomo-release.json') }}
+
+      - name: 下载并校验 mihomo.exe
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File ci/fetch_mihomo.ps1 -OutDir "${{ runner.temp }}/mihomo-core" -CacheDir "${{ runner.temp }}/mihomo-core-cache"
+
+      - name: 缓存 EasyTier v2.7.1 FFI 与驱动依赖
+        id: ffi-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/easytier-ffi-prebuilt/v2.7.1
+          key: easytier-ffi-${{ hashFiles('ci/ffi-release.json') }}
+
+      - name: 判定是否需要从源码编译 FFI
+        id: ffi-mode
+        shell: pwsh
+        env:
+          REBUILD_FFI: ${{ inputs.rebuild_ffi }}
+        run: |
+          $needRust = $false
+          if ($env:REBUILD_FFI -eq "true") {
+              $needRust = $true
+          } elseif (-not (Test-Path -LiteralPath "ci/ffi-release.json")) {
+              $needRust = $true
+          } else {
+              $m = Get-Content -LiteralPath "ci/ffi-release.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+              if ([string]::IsNullOrWhiteSpace($m.url) -or [string]::IsNullOrWhiteSpace($m.sha256)) {
+                  $needRust = $true
+              }
+          }
+          "need_rust=$($needRust.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "[ffi-mode] cache-hit=${{ steps.ffi-cache.outputs.cache-hit }} need_rust=$needRust"
+
+      - name: 安装 Rust 1.95 工具链（仅需源码编译 FFI 时）
+        if: steps.ffi-cache.outputs.cache-hit != 'true' && steps.ffi-mode.outputs.need_rust == 'true'
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.95"
+
+      - name: 安装 protoc 35.1（仅需源码编译 FFI 时）
+        if: steps.ffi-cache.outputs.cache-hit != 'true' && steps.ffi-mode.outputs.need_rust == 'true'
+        uses: arduino/setup-protoc@v3
+        with:
+          version: "35.1"
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 准备 EasyTier FFI 与驱动依赖
+        shell: pwsh
+        env:
+          REBUILD_FFI: ${{ inputs.rebuild_ffi }}
+        run: |
+          if ($env:REBUILD_FFI -eq "true") {
+              pwsh -NoProfile -ExecutionPolicy Bypass -File ci/build_easytier_ffi.ps1 -Tag "v2.7.1" -OutDir "${{ runner.temp }}/easytier-ffi" -PrebuiltDir "${{ runner.temp }}/easytier-ffi-prebuilt/v2.7.1" -ForceBuild
+          } else {
+              pwsh -NoProfile -ExecutionPolicy Bypass -File ci/build_easytier_ffi.ps1 -Tag "v2.7.1" -OutDir "${{ runner.temp }}/easytier-ffi" -PrebuiltDir "${{ runner.temp }}/easytier-ffi-prebuilt/v2.7.1" -ReleaseManifest "ci/ffi-release.json"
+          }
+
+      - name: 编译 NetPlugin、EasyTierWorker 并运行单元测试
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File ci/build.ps1 -QtRoot "$env:QT_CMAKE_PREFIX" -Output "${{ runner.temp }}/build" -MihomoDir "${{ runner.temp }}/mihomo-core" -FfiDir "${{ runner.temp }}/easytier-ffi"
+
+      - name: 运行真实 JSON-RPC 与双子进程端到端测试
+        shell: pwsh
+        run: python -B ci/test_e2e.py --exe "${{ runner.temp }}/build/NetPlugin.exe" --worker "${{ runner.temp }}/build/EasyTierWorker.exe" --qt-dir "$env:QT_CMAKE_PREFIX"
+
+      - name: 打包 .wsplugin 与校验和
+        shell: pwsh
+        run: python -B ci/package.py --build "${{ runner.temp }}/build" --out dist
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: libo0118-net-windows-x64
+          path: |
+            dist/*.wsplugin
+            dist/*.sha256
+            dist/BUILD-INFO.json
+          if-no-files-found: error
+
+      - name: 校验版本号并发布 GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          $releaseTitle = @'
+          import json, os
+          from pathlib import Path
+          tag = os.environ["TAG_NAME"]
+          expected = tag[1:] if tag.startswith("v") else tag
+          m = json.loads(Path("plugin.json").read_text(encoding="utf-8"))
+          if m["version"] != expected:
+              raise SystemExit(f"Tag version '{expected}' mismatches plugin.json '{m['version']}'")
+          print(f"{m['id']} {tag}")
+          '@ | python -B -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $assets = @(Get-ChildItem -Path "dist" -File | Where-Object { $_.Name -like "*.wsplugin" -or $_.Name -like "*.sha256" } | ForEach-Object { $_.FullName })
+          if ($assets.Count -lt 2) { throw "Expected .wsplugin and .sha256 in dist/" }
+          gh release create $env:TAG_NAME @assets --title $releaseTitle --generate-notes
