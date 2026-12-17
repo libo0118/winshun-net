@@ -923,6 +923,7 @@ Item {
             spacing: scallopedFab.hasCaption ? 4 : 0
 
             Item {
+                id: cookieBox
                 width: scallopedFab.cookieDiameter
                 height: scallopedFab.cookieDiameter
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -930,10 +931,13 @@ Item {
                 Shape {
                     width: 100
                     height: 100
-                    preferredRendererType: controller.hardwareAccelerated ? Shape.CurveRenderer : Shape.GeometryRenderer
+                    preferredRendererType: Shape.GeometryRenderer
+                    antialiasing: true
                     transform: Scale {
-                        xScale: parent.width / 100.0
-                        yScale: parent.height / 100.0
+                        origin.x: 0
+                        origin.y: 0
+                        xScale: cookieBox.width / 100.0
+                        yScale: cookieBox.height / 100.0
                     }
 
                     ShapePath {
@@ -952,7 +956,7 @@ Item {
                             ? scallopedFab.iconOverride
                             : (scallopedFab.isOn ? "pause" : "play"))
                     filled: true
-                    size: Math.round(parent.width * 0.35)
+                    size: Math.round(cookieBox.width * 0.36)
                     color: scallopedFab.effectiveIconCol
                 }
             }
