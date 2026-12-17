@@ -32,6 +32,15 @@ ApplicationWindow {
     property string pendingVpnInstanceId: ""
     property var pendingVpnSummary: null
 
+    // Sticky lazy-loaded tab slots (zero switch flash, zero startup cost for unvisited tabs)
+    property int lastActiveTab: controller.activeTab
+    property bool tabLoaded0: controller.activeTab === 0
+    property bool tabLoaded1: controller.activeTab === 1
+    property bool tabLoaded2: controller.activeTab === 2
+    property bool tabLoaded3: controller.activeTab === 3
+    property bool tabLoaded4: controller.activeTab === 4
+    property bool tabLoaded5: controller.activeTab === 5
+
     readonly property var legacyInfo: controller.legacyDetection || ({})
     readonly property bool legacyConflictActive: !legacyBannerDismissed
         && (Boolean(legacyInfo.legacyMihomoProcessRunning) || Boolean(legacyInfo.legacyEasyTierProcessRunning))
@@ -53,15 +62,29 @@ ApplicationWindow {
         { title: "工具", icon: "tools", fillIcon: "tools_fill", isMesh: false }
     ]
 
-    function pageSourceForTab(tabIdx) {
+    function markTabLoaded(tabIdx) {
+        if (tabIdx === 0) tabLoaded0 = true
+        else if (tabIdx === 1) tabLoaded1 = true
+        else if (tabIdx === 2) tabLoaded2 = true
+        else if (tabIdx === 3) tabLoaded3 = true
+        else if (tabIdx === 4) tabLoaded4 = true
+        else if (tabIdx === 5) tabLoaded5 = true
+    }
+
+    function pageItemForTab(tabIdx) {
         switch (tabIdx) {
-        case 1: return "qrc:/net/qml/ProxiesView.qml"
-        case 2: return "qrc:/net/qml/MeshView.qml"
-        case 3: return "qrc:/net/qml/ProfilesView.qml"
-        case 4: return "qrc:/net/qml/ConnectionsView.qml"
-        case 5: return "qrc:/net/qml/ToolsView.qml"
-        default: return "qrc:/net/qml/DashboardView.qml"
+        case 0: return tabLoader0.item
+        case 1: return tabLoader1.item
+        case 2: return tabLoader2.item
+        case 3: return tabLoader3.item
+        case 4: return tabLoader4.item
+        case 5: return tabLoader5.item
+        default: return tabLoader0.item
         }
+    }
+
+    function currentPageItem() {
+        return pageItemForTab(controller.activeTab)
     }
 
     function requestDeleteInstance(instanceId, instanceName) {
@@ -110,6 +133,16 @@ ApplicationWindow {
             toastTimer.restart()
         }
         function onActiveTabChanged() {
+            const prev = mainWindow.lastActiveTab
+            const cur = controller.activeTab
+            if (prev !== cur) {
+                const oldItem = mainWindow.pageItemForTab(prev)
+                if (oldItem && typeof oldItem.handleEscape === "function") {
+                    oldItem.handleEscape()
+                }
+                mainWindow.lastActiveTab = cur
+            }
+            mainWindow.markTabLoaded(cur)
             if (controller.dialogOpen
                     && !deleteConfirmPopup.visible
                     && !(vpnPortalLoader.item && vpnPortalLoader.item.visible)) {
@@ -138,8 +171,9 @@ ApplicationWindow {
         sequence: "Ctrl+F"
         enabled: mainWindow.visible && !controller.dialogOpen
         onActivated: {
-            if (pageLoader.item && typeof pageLoader.item.focusSearch === "function") {
-                pageLoader.item.focusSearch()
+            const curItem = mainWindow.currentPageItem()
+            if (curItem && typeof curItem.focusSearch === "function") {
+                curItem.focusSearch()
             }
         }
     }
@@ -155,8 +189,9 @@ ApplicationWindow {
                 deleteConfirmPopup.close()
                 return
             }
-            if (pageLoader.item && typeof pageLoader.item.handleEscape === "function") {
-                pageLoader.item.handleEscape()
+            const curItem = mainWindow.currentPageItem()
+            if (curItem && typeof curItem.handleEscape === "function") {
+                curItem.handleEscape()
             }
         }
     }
@@ -357,9 +392,51 @@ ApplicationWindow {
                     clip: true
 
                     Loader {
-                        id: pageLoader
+                        id: tabLoader0
                         anchors.fill: parent
-                        source: mainWindow.pageSourceForTab(controller.activeTab)
+                        active: mainWindow.tabLoaded0
+                        visible: controller.activeTab === 0
+                        source: "qrc:/net/qml/DashboardView.qml"
+                    }
+
+                    Loader {
+                        id: tabLoader1
+                        anchors.fill: parent
+                        active: mainWindow.tabLoaded1
+                        visible: controller.activeTab === 1
+                        source: "qrc:/net/qml/ProxiesView.qml"
+                    }
+
+                    Loader {
+                        id: tabLoader2
+                        anchors.fill: parent
+                        active: mainWindow.tabLoaded2
+                        visible: controller.activeTab === 2
+                        source: "qrc:/net/qml/MeshView.qml"
+                    }
+
+                    Loader {
+                        id: tabLoader3
+                        anchors.fill: parent
+                        active: mainWindow.tabLoaded3
+                        visible: controller.activeTab === 3
+                        source: "qrc:/net/qml/ProfilesView.qml"
+                    }
+
+                    Loader {
+                        id: tabLoader4
+                        anchors.fill: parent
+                        active: mainWindow.tabLoaded4
+                        visible: controller.activeTab === 4
+                        source: "qrc:/net/qml/ConnectionsView.qml"
+                    }
+
+                    Loader {
+                        id: tabLoader5
+                        anchors.fill: parent
+                        active: mainWindow.tabLoaded5
+                        visible: controller.activeTab === 5
+                        source: "qrc:/net/qml/ToolsView.qml"
                     }
                 }
             }

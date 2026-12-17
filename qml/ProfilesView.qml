@@ -12,6 +12,19 @@ Item {
     property string pendingDeleteId: ""
     property string pendingDeleteName: ""
 
+    readonly property bool activeProfileIsRemote: {
+        const _id = controller.activeProfileId
+        const _cnt = controller.profileModel ? controller.profileModel.count : 0
+        if (_id.length === 0 || _cnt <= 0) return false
+        for (let i = 0; i < profileRepeater.count; ++i) {
+            const it = profileRepeater.itemAt(i)
+            if (it && it.pId === _id) {
+                return Boolean(it.isRemote)
+            }
+        }
+        return false
+    }
+
     function handleEscape() {
         if (deleteConfirmPopup.visible) {
             deleteConfirmPopup.close()
@@ -45,12 +58,24 @@ Item {
         deleteConfirmPopup.open()
     }
 
+    function openAddMenu(anchorItem) {
+        if (anchorItem) {
+            const pt = anchorItem.mapToItem(profilesRoot, anchorItem.width, anchorItem.height)
+            addMenuPopup.x = Math.max(12, Math.min(profilesRoot.width - addMenuPopup.width - 16, Math.floor(pt.x - addMenuPopup.width)))
+            addMenuPopup.y = Math.max(52, Math.floor(pt.y + 6))
+        } else {
+            addMenuPopup.x = Math.max(12, profilesRoot.width - addMenuPopup.width - 22)
+            addMenuPopup.y = 52
+        }
+        addMenuPopup.open()
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
 
         // =====================================================================
-        // 58px Autonomous View Header
+        // 58px Autonomous View Header (FlClash Unified: [⟳] + [+ ▾])
         // =====================================================================
         Item {
             Layout.fillWidth: true
@@ -83,30 +108,21 @@ Item {
                         iconName: "refresh"
                         size: 28
                         iconSize: 15
-                        tooltip: "更新当前激活配置"
-                        enabled: !controller.busy && controller.activeProfileId.length > 0
+                        tooltip: profilesRoot.activeProfileIsRemote ? "更新当前激活订阅" : "当前为本地配置"
+                        enabled: !controller.busy && profilesRoot.activeProfileIsRemote
                         onClicked: controller.updateProfile(controller.activeProfileId)
                     }
-                    UiControls.NetIconButton {
-                        iconName: "folder"
-                        size: 28
-                        iconSize: 15
-                        tooltip: "导入本地 YAML"
-                        enabled: !controller.busy
-                        onClicked: controller.importLocalProfile()
-                    }
-                    UiControls.NetIconButton {
-                        iconName: "plus"
-                        size: 28
-                        iconSize: 15
-                        tooltip: "添加订阅"
-                        enabled: !controller.busy
-                        onClicked: {
-                            remoteNameField.text = ""
-                            remoteUrlField.text = ""
-                            addRemotePopup.open()
-                        }
-                    }
+                }
+
+                UiControls.NetButton {
+                    id: addProfileBtn
+                    compact: true
+                    pill: true
+                    primaryStyle: true
+                    iconName: "plus"
+                    text: "添加 ▾"
+                    enabled: !controller.busy
+                    onClicked: profilesRoot.openAddMenu(addProfileBtn)
                 }
             }
         }
@@ -181,7 +197,7 @@ Item {
 
                 Item {
                     width: profileScroll.availableWidth
-                    implicitHeight: profileGrid.implicitHeight + 92
+                    implicitHeight: profileGrid.implicitHeight + 20
 
                     GridLayout {
                         id: profileGrid
@@ -196,21 +212,28 @@ Item {
                         rowSpacing: 14
 
                         Repeater {
+                            id: profileRepeater
                             model: controller.profileModel
                             delegate: UiControls.NetCard {
                                 id: profCard
-                                readonly property string pId: String(model.id || "")
-                                readonly property string pName: String(model.name || "未命名配置")
-                                readonly property bool isRemote: String(model.sourceType || "") === "remote"
-                                readonly property bool isActive: Boolean(model.isSelected)
-                                readonly property real pct: Math.max(0, Math.min(100, Number(model.usedPercent || 0)))
+
+                                readonly property string pId: model ? String(model.id || "") : ""
+                                readonly property string pName: model ? String(model.name || "未命名配置") : "未命名配置"
+                                readonly property bool isRemote: model ? (String(model.sourceType || "") === "remote") : false
+                                readonly property bool isActive: model ? Boolean(model.isSelected) : false
+                                readonly property int pCount: model ? Number(model.proxyCount || 0) : 0
+                                readonly property string pUpdated: model ? String(model.lastUpdated || "未更新") : "未更新"
+                                readonly property string pExpire: model ? String(model.expireText || "") : ""
+                                readonly property string pUsage: model ? String(model.usageText || "") : ""
+                                readonly property real pct: model ? Math.max(0, Math.min(100, Number(model.usedPercent || 0))) : 0
                                 readonly property bool hasUsage: isRemote
-                                    && String(model.usageText || "").length > 0
-                                    && String(model.usageText || "") !== "无流量统计"
-                                readonly property string errMsg: String(model.lastError || "")
+                                    && pUsage.length > 0
+                                    && pUsage !== "无流量统计"
+                                readonly property string errMsg: model ? String(model.lastError || "") : ""
 
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 1
+                                Layout.minimumWidth: 0
                                 elevated: true
                                 interactive: true
                                 hovered: cardHoverMouse.containsMouse
@@ -302,10 +325,10 @@ Item {
                                         spacing: 10
 
                                         Text {
-                                            text: (Number(model.proxyCount || 0) > 0
-                                                ? (model.proxyCount + " 节点")
+                                            text: (profCard.pCount > 0
+                                                ? (profCard.pCount + " 节点")
                                                 : "未解析节点")
-                                                + "  ·  " + (model.lastUpdated || "未更新")
+                                                + "  ·  " + profCard.pUpdated
                                             color: theme.subtext
                                             font.pixelSize: theme.fontSizeCaption
                                             elide: Text.ElideRight
@@ -313,8 +336,8 @@ Item {
                                         }
 
                                         Text {
-                                            visible: profCard.isRemote && String(model.expireText || "").length > 0 && String(model.expireText || "") !== "--"
-                                            text: String(model.expireText || "")
+                                            visible: profCard.isRemote && profCard.pExpire.length > 0 && profCard.pExpire !== "--"
+                                            text: profCard.pExpire
                                             color: theme.subtext
                                             font.pixelSize: theme.fontSizeCaption
                                         }
@@ -346,7 +369,7 @@ Item {
                                             Layout.fillWidth: true
                                             Text {
                                                 Layout.fillWidth: true
-                                                text: String(model.usageText || "")
+                                                text: profCard.pUsage
                                                 color: theme.subtext
                                                 font.pixelSize: theme.fontSizeCaption
                                                 elide: Text.ElideRight
@@ -374,55 +397,14 @@ Item {
                     }
                 }
             }
-
-            // Bottom-Right FlClash Floating Action Button (+)
-            Rectangle {
-                id: addFab
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.rightMargin: 24
-                anchors.bottomMargin: 22
-                width: 52
-                height: 52
-                radius: theme.rounded ? 18 : 0
-                color: fabMouse.containsMouse ? theme.withAlpha(theme.accentFill, 0.9) : theme.accentFill
-                Behavior on color { ColorAnimation { duration: 100 } }
-
-                Rectangle {
-                    z: -1
-                    x: 0
-                    y: 2
-                    width: parent.width
-                    height: parent.height
-                    radius: parent.radius
-                    color: theme.cardShadow
-                }
-
-                NetIcon {
-                    anchors.centerIn: parent
-                    name: "plus"
-                    size: 22
-                    color: theme.accentText
-                }
-
-                MouseArea {
-                    id: fabMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: addMenuPopup.open()
-                }
-            }
         }
     }
 
     // =========================================================================
-    // Add Profile Quick Menu Popup (anchored above FAB)
+    // Add Profile Quick Menu Popup (anchored below header [+ ▾] button)
     // =========================================================================
     Popup {
         id: addMenuPopup
-        x: Math.max(16, profilesRoot.width - width - 24)
-        y: Math.max(16, profilesRoot.height - height - 84)
         width: 220
         padding: 8
         modal: false
@@ -432,8 +414,6 @@ Item {
         background: UiControls.NetCard {
             elevated: true
             customRadius: 16
-            border.width: 1
-            border.color: theme.hairline
         }
 
         contentItem: ColumnLayout {
@@ -481,9 +461,8 @@ Item {
     // =========================================================================
     Popup {
         id: addRemotePopup
-        x: Math.max(16, Math.floor((profilesRoot.width - width) / 2))
-        y: Math.max(16, Math.floor((profilesRoot.height - height) / 2))
-        width: Math.max(320, Math.min(profilesRoot.width - 48, 460))
+        anchors.centerIn: Overlay.overlay
+        width: Math.max(320, Math.min((Overlay.overlay ? Overlay.overlay.width : 980) - 48, 460))
         modal: true
         focus: true
         padding: 20
@@ -492,11 +471,13 @@ Item {
         onOpened: controller.setDialogOpen(true)
         onClosed: controller.setDialogOpen(false)
 
+        Overlay.modal: Rectangle {
+            color: theme.withAlpha("#000000", theme.dark ? 0.54 : 0.28)
+        }
+
         background: UiControls.NetCard {
             elevated: true
             customRadius: 20
-            border.width: 1
-            border.color: theme.hairline
         }
 
         contentItem: ColumnLayout {
@@ -534,7 +515,6 @@ Item {
                 UiControls.NetTextField {
                     id: remoteUrlField
                     Layout.fillWidth: true
-                    monoFont: true
                     placeholderText: "https://example.com/clash.yaml"
                     Keys.onReturnPressed: {
                         if (remoteUrlField.text.trim().length > 0) {
@@ -572,10 +552,9 @@ Item {
     // =========================================================================
     Popup {
         id: yamlEditorPopup
-        x: Math.max(16, Math.floor((profilesRoot.width - width) / 2))
-        y: Math.max(16, Math.floor((profilesRoot.height - height) / 2))
-        width: Math.max(360, Math.min(profilesRoot.width - 48, 760))
-        height: Math.max(280, Math.min(profilesRoot.height - 44, 540))
+        anchors.centerIn: Overlay.overlay
+        width: Math.max(360, Math.min((Overlay.overlay ? Overlay.overlay.width : 980) - 48, 760))
+        height: Math.max(280, Math.min((Overlay.overlay ? Overlay.overlay.height : 680) - 44, 540))
         modal: true
         focus: true
         padding: 18
@@ -584,11 +563,13 @@ Item {
         onOpened: controller.setDialogOpen(true)
         onClosed: controller.setDialogOpen(false)
 
+        Overlay.modal: Rectangle {
+            color: theme.withAlpha("#000000", theme.dark ? 0.54 : 0.28)
+        }
+
         background: UiControls.NetCard {
             elevated: true
             customRadius: 20
-            border.width: 1
-            border.color: theme.hairline
         }
 
         contentItem: ColumnLayout {
@@ -657,9 +638,8 @@ Item {
     // =========================================================================
     Popup {
         id: deleteConfirmPopup
-        x: Math.max(16, Math.floor((profilesRoot.width - width) / 2))
-        y: Math.max(16, Math.floor((profilesRoot.height - height) / 2))
-        width: Math.max(300, Math.min(profilesRoot.width - 48, 380))
+        anchors.centerIn: Overlay.overlay
+        width: Math.max(300, Math.min((Overlay.overlay ? Overlay.overlay.width : 980) - 48, 380))
         modal: true
         focus: true
         padding: 20
@@ -668,11 +648,13 @@ Item {
         onOpened: controller.setDialogOpen(true)
         onClosed: controller.setDialogOpen(false)
 
+        Overlay.modal: Rectangle {
+            color: theme.withAlpha("#000000", theme.dark ? 0.54 : 0.28)
+        }
+
         background: UiControls.NetCard {
             elevated: true
             customRadius: 20
-            border.width: 1
-            border.color: theme.hairline
         }
 
         contentItem: ColumnLayout {

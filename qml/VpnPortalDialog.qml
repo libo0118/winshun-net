@@ -102,11 +102,10 @@ Popup {
         color: theme.withAlpha("#000000", theme.dark ? 0.54 : 0.28)
     }
 
-    background: Rectangle {
-        radius: theme.rounded ? 20 : 0
+    background: UiControls.NetCard {
+        elevated: true
+        customRadius: 20
         color: theme.surface
-        border.width: 1
-        border.color: theme.hairline
     }
 
     contentItem: ColumnLayout {
@@ -222,6 +221,20 @@ Popup {
                     font.pixelSize: theme.fontSizeSmall
                     wrapMode: Text.WordWrap
                 }
+
+                UiControls.NetButton {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: 6
+                    tonalStyle: true
+                    pill: true
+                    iconName: "config"
+                    text: "前往组网配置"
+                    onClicked: {
+                        portalPopup.close()
+                        controller.openPage(2)
+                        controller.meshSubtab = 1
+                    }
+                }
             }
 
             // Available Content
@@ -323,6 +336,7 @@ Popup {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 clip: true
+                                reuseItems: true
                                 spacing: 6
                                 model: portalPopup.clientList
                                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded; width: 6 }

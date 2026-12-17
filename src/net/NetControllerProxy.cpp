@@ -4,6 +4,7 @@
 #include "mihomo/YamlMerger.h"
 #include "net/Protocol.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -26,6 +27,7 @@
 #include <commdlg.h>
 
 #include <algorithm>
+#include <thread>
 #include <vector>
 
 namespace net {
@@ -1006,6 +1008,14 @@ void NetController::testCurrentGroupDelays(const QString& groupName)
 
 void NetController::testConnectivity()
 {
+    if (m_shuttingDown) {
+        return;
+    }
+    if (m_connectivityInFlight.exchange(true, std::memory_order_acq_rel)) {
+        return;
+    }
+    m_lastConnectivityTestMs = QDateTime::currentMSecsSinceEpoch();
+
     QString proxyServer;
     if (m_proxyCoreRunning) {
         proxyServer = QStringLiteral("127.0.0.1:%1").arg(m_proxySettings.mixedPort);
@@ -1016,20 +1026,27 @@ void NetController::testConnectivity()
     }
     const QPointer<NetController> self(this);
 
-    enqueueTask([this, self, proxyServer]() {
+    std::thread([self, proxyServer]() {
         const int gMs = mh::MihomoApiClient::probeHttpsEndpointLatency(
-            QStringLiteral("https://www.google.com/generate_204"), proxyServer, 3500);
+            QStringLiteral("https://www.google.com/generate_204"), proxyServer, 2500);
         const int ghMs = mh::MihomoApiClient::probeHttpsEndpointLatency(
-            QStringLiteral("https://api.github.com"), proxyServer, 3500);
-        QMetaObject::invokeMethod(this, [self, gMs, ghMs]() {
-            if (!self) {
-                return;
-            }
-            self->m_googleDelayMs = gMs;
-            self->m_githubDelayMs = ghMs;
-            emit self->healthChanged();
-        }, Qt::QueuedConnection);
-    }, false);
+            QStringLiteral("https://api.github.com"), proxyServer, 2500);
+        if (QCoreApplication* app = QCoreApplication::instance()) {
+            QMetaObject::invokeMethod(app, [self, gMs, ghMs]() {
+                if (!self) {
+                    return;
+                }
+                self->m_connectivityInFlight.store(false, std::memory_order_release);
+                if (self->m_shuttingDown) {
+                    return;
+                }
+                self->m_googleDelayMs = gMs;
+                self->m_githubDelayMs = ghMs;
+                self->m_lastConnectivityTestMs = QDateTime::currentMSecsSinceEpoch();
+                emit self->healthChanged();
+            }, Qt::QueuedConnection);
+        }
+    }).detach();
 }
 
 void NetController::addRemoteProfile(const QString& name, const QString& url)

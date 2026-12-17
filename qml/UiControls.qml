@@ -701,7 +701,7 @@ Item {
         clip: true
 
         function buildPaths(w, h, vals) {
-            if (w <= 4 || h <= 4) return { stroke: "", fill: "", guides: "" }
+            if (w <= 4 || h <= 4) return { stroke: "", fill: "" }
             const src = Array.isArray(vals) ? vals : []
             const pts = []
             let maxVal = 0
@@ -715,11 +715,6 @@ Item {
             const padBottom = 4
             const usableH = Math.max(4, h - padTop - padBottom)
             const baseY = h - padBottom
-
-            const yGuide1 = Math.round(padTop + usableH * 0.34)
-            const yGuide2 = Math.round(padTop + usableH * 0.68)
-            const guidesD = "M 0 " + yGuide1 + " L " + w.toFixed(1) + " " + yGuide1
-                + " M 0 " + yGuide2 + " L " + w.toFixed(1) + " " + yGuide2
 
             const coords = []
             if (pts.length < 2) {
@@ -748,22 +743,36 @@ Item {
             const last = coords[coords.length - 1]
             d += " L " + last.x.toFixed(1) + " " + last.y.toFixed(1)
             const fillD = d + " L " + w.toFixed(1) + " " + h.toFixed(1) + " L 0 " + h.toFixed(1) + " Z"
-            return { stroke: d, fill: fillD, guides: guidesD }
+            return { stroke: d, fill: fillD }
         }
 
-        readonly property var computedPaths: buildPaths(width, height, effectiveValues)
+        readonly property var computedPaths: visible
+            ? buildPaths(width, height, effectiveValues)
+            : ({ stroke: "", fill: "" })
+
+        // Lightweight horizontal guide lines (pure Rectangles, zero extra ShapePath)
+        Rectangle {
+            visible: sparkRoot.height > 12
+            x: 0
+            y: Math.round(5 + Math.max(4, sparkRoot.height - 9) * 0.34)
+            width: sparkRoot.width
+            height: 1
+            color: theme.hairline
+        }
+
+        Rectangle {
+            visible: sparkRoot.height > 12
+            x: 0
+            y: Math.round(5 + Math.max(4, sparkRoot.height - 9) * 0.68)
+            width: sparkRoot.width
+            height: 1
+            color: theme.hairline
+        }
 
         Shape {
+            visible: sparkRoot.visible
             anchors.fill: parent
             preferredRendererType: controller.hardwareAccelerated ? Shape.CurveRenderer : Shape.GeometryRenderer
-
-            // Subtle horizontal reference guides so zero-traffic sparklines stay structured
-            ShapePath {
-                strokeColor: theme.withAlpha(theme.hairline, theme.dark ? 0.55 : 0.65)
-                strokeWidth: 1
-                fillColor: "transparent"
-                PathSvg { path: sparkRoot.computedPaths.guides }
-            }
 
             ShapePath {
                 strokeColor: "transparent"
@@ -879,27 +888,22 @@ Item {
         readonly property bool isOn: active || running
         readonly property bool hasCaption: caption.length > 0
         readonly property real cookieDiameter: hasCaption
-            ? Math.max(52, Math.min(width, height - 20))
-            : Math.min(width, height)
+            ? Math.max(52, Math.min(64, width, height - 20))
+            : Math.min(64, width, height)
 
         implicitWidth: 78
-        implicitHeight: hasCaption ? 90 : 74
+        implicitHeight: hasCaption ? 86 : 64
 
         readonly property string cookie9Svg: "M 97.40 50.00 C 97.40 52.49 94.20 55.27 92.35 57.47 C 90.49 59.67 87.12 60.86 86.27 63.20 C 85.42 65.54 87.23 68.62 87.24 71.50 C 87.25 74.38 87.91 78.56 86.31 80.47 C 84.71 82.37 80.47 82.45 77.64 82.94 C 74.80 83.43 71.46 82.18 69.30 83.43 C 67.14 84.67 66.55 88.20 64.71 90.41 C 62.86 92.62 60.68 96.25 58.23 96.68 C 55.78 97.11 52.49 94.44 50.00 93.00 C 47.51 91.56 45.75 88.45 43.30 88.01 C 40.85 87.58 38.13 89.90 35.29 90.41 C 32.46 90.91 28.46 92.29 26.30 91.05 C 24.14 89.81 23.34 85.65 22.36 82.94 C 21.38 80.23 22.03 76.72 20.43 74.81 C 18.83 72.90 15.26 72.93 12.76 71.50 C 10.27 70.07 6.31 68.55 5.46 66.21 C 4.61 63.87 6.66 60.17 7.65 57.47 C 8.64 54.76 11.40 52.49 11.40 50.00 C 11.40 47.51 8.64 45.24 7.65 42.53 C 6.66 39.83 4.61 36.13 5.46 33.79 C 6.31 31.45 10.27 29.93 12.76 28.50 C 15.26 27.07 18.83 27.10 20.43 25.19 C 22.03 23.28 21.38 19.77 22.36 17.06 C 23.34 14.35 24.14 10.19 26.30 8.95 C 28.46 7.71 32.46 9.09 35.29 9.59 C 38.13 10.10 40.85 12.42 43.30 11.99 C 45.75 11.55 47.51 8.44 50.00 7.00 C 52.49 5.56 55.78 2.89 58.23 3.32 C 60.68 3.75 62.86 7.38 64.71 9.59 C 66.55 11.80 67.14 15.33 69.30 16.57 C 71.46 17.82 74.80 16.57 77.64 17.06 C 80.47 17.55 84.71 17.63 86.31 19.53 C 87.91 21.44 87.25 25.62 87.24 28.50 C 87.23 31.38 85.42 34.46 86.27 36.80 C 87.12 39.14 90.49 40.33 92.35 42.53 C 94.20 44.73 97.40 47.51 97.40 50.00 Z"
 
-        // Crisp high-contrast fill + rim even in standby/idle state
+        // Pure fill only (strokeWidth permanently 0 to prevent CurveRenderer multi-cusp stroke spikes)
         readonly property color fillCol: !enabled
             ? theme.insetSurface
             : (isOn
                 ? (fabMouse.containsMouse ? theme.withAlpha(accentColor, 0.88) : accentColor)
                 : (fabMouse.containsMouse
-                    ? theme.withAlpha(accentColor, theme.dark ? 0.34 : 0.25)
-                    : theme.withAlpha(accentColor, theme.dark ? 0.24 : 0.16)))
-        readonly property color rimCol: !enabled
-            ? theme.cardBorder
-            : (isOn
-                ? "transparent"
-                : theme.withAlpha(accentColor, fabMouse.containsMouse ? 0.72 : (theme.dark ? 0.52 : 0.44)))
+                    ? theme.withAlpha(accentColor, theme.dark ? 0.38 : 0.28)
+                    : theme.withAlpha(accentColor, theme.dark ? 0.28 : 0.20)))
         readonly property color effectiveIconCol: !enabled
             ? theme.faint
             : (isOn ? iconColor : idleIconColor)
@@ -923,8 +927,8 @@ Item {
                     }
 
                     ShapePath {
-                        strokeColor: scallopedFab.rimCol
-                        strokeWidth: scallopedFab.isOn ? 0 : 2.2
+                        strokeColor: "transparent"
+                        strokeWidth: 0
                         fillColor: scallopedFab.fillCol
                         Behavior on fillColor { ColorAnimation { duration: 120 } }
                         PathSvg { path: scallopedFab.cookie9Svg }

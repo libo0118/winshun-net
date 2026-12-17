@@ -57,7 +57,9 @@ Item {
     }
 
     function startLocalTunNow() {
-        if (!controller.proxyRunning) {
+        if (controller.proxyTier === "L1") {
+            controller.setSceneOverride("proxy_only")
+        } else if (!controller.proxyRunning) {
             controller.toggleProxy()
         } else {
             controller.setTunEnabled(true)
@@ -122,10 +124,11 @@ Item {
                 anchors.rightMargin: 22
                 spacing: 10
 
-                // Native FlClash Title Dropdown Menu (0 extra vertical height)
+                // Native FlClash Title Dropdown Menu (0 extra vertical height, elides cleanly on 880px)
                 Rectangle {
                     id: sourceTitleBtn
-                    implicitWidth: sourceTitleRow.implicitWidth + 14
+                    Layout.maximumWidth: Math.max(140, proxiesRoot.width - (proxiesRoot.searchOpen ? 410 : 180))
+                    implicitWidth: Math.min(sourceTitleRow.implicitWidth + 14, Layout.maximumWidth)
                     implicitHeight: 36
                     radius: theme.rounded ? 10 : 0
                     color: sourceTitleMouse.containsMouse || sourcePopup.visible
@@ -138,10 +141,12 @@ Item {
                         spacing: 6
 
                         Text {
+                            width: Math.min(implicitWidth, Math.max(80, sourceTitleBtn.width - 36))
                             text: proxiesRoot.titleDisplayText
                             color: theme.text
                             font.pixelSize: theme.fontSizeTitle
                             font.weight: Font.Bold
+                            elide: Text.ElideRight
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
@@ -325,13 +330,19 @@ Item {
                 }
 
                 UiControls.NetIconButton {
+                    id: allGroupsBtn
                     visible: controller.proxyGroupModel.count > 0
                     iconName: "chevron_down"
                     iconSize: 16
                     tonal: true
                     iconColor: theme.subtext
                     tooltipText: "全部策略组"
-                    onClicked: allGroupsPopup.open()
+                    onClicked: {
+                        const pt = allGroupsBtn.mapToItem(proxiesRoot, 0, allGroupsBtn.height)
+                        allGroupsPopup.x = Math.max(12, Math.floor(proxiesRoot.width - allGroupsPopup.width - 22))
+                        allGroupsPopup.y = Math.floor(pt.y + 6)
+                        allGroupsPopup.open()
+                    }
                 }
             }
         }
@@ -402,6 +413,15 @@ Item {
                         primaryStyle: true
                         text: "前往配置"
                         onClicked: controller.openPage(3)
+                    }
+
+                    UiControls.NetButton {
+                        visible: !proxiesRoot.hasApiErr && !proxiesRoot.isFiltering
+                        tonalStyle: true
+                        iconName: "refresh"
+                        text: "刷新"
+                        enabled: !controller.busy
+                        onClicked: controller.refreshNow()
                     }
 
                     UiControls.NetButton {
@@ -507,7 +527,7 @@ Item {
                                     NetIcon {
                                         anchors.centerIn: parent
                                         name: "check"
-                                        size: 11
+                                        size: 12
                                         strokeWidth: 2.2
                                         color: theme.accentText
                                     }

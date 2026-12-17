@@ -163,7 +163,8 @@ int main(int argc, char* argv[])
         return triggerExistingInstanceShow(initialDataDir);
     }
 
-    const bool standalone = hasArg(argc, argv, "--standalone");
+    const QString capturePagesDir = argValue(argc, argv, "--capture-pages=");
+    const bool standalone = hasArg(argc, argv, "--standalone") || !capturePagesDir.isEmpty();
     QByteArray pending;
 
     if (!standalone) {
@@ -202,7 +203,7 @@ int main(int argc, char* argv[])
     QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("NetPlugin"));
     QCoreApplication::setOrganizationName(QStringLiteral("libo0118"));
-    QCoreApplication::setApplicationVersion(QStringLiteral("1.0.1"));
+    QCoreApplication::setApplicationVersion(QStringLiteral("1.0.2"));
     app.setWindowIcon(QIcon(QStringLiteral(":/net/icon.png")));
     app.setQuitOnLastWindowClosed(standalone);
 
@@ -222,6 +223,9 @@ int main(int argc, char* argv[])
     }
 
     net::NetController controller(protocol.get(), initialDataDir, standalone);
+    if (!capturePagesDir.isEmpty()) {
+        controller.startPageCaptureAudit(capturePagesDir);
+    }
     if (protocol) {
         protocol->start();
     }

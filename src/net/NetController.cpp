@@ -9,10 +9,13 @@
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QGuiApplication>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -38,19 +41,60 @@
 #include <psapi.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <memory>
 #include <vector>
 
 namespace net {
 namespace {
 
-quint64 processPrivateUsageBytes(HANDLE hProcess)
+// Binary-compatible layout of Win10 1809+ PROCESS_MEMORY_COUNTERS_EX2 so it compiles
+// cleanly regardless of installed Windows SDK version while reading true Task Manager
+// PrivateWorkingSetSize via kernel32!K32GetProcessMemoryInfo.
+struct PROCESS_MEMORY_COUNTERS_EX2_COMPAT {
+    DWORD cb;
+    DWORD PageFaultCount;
+    SIZE_T PeakWorkingSetSize;
+    SIZE_T WorkingSetSize;
+    SIZE_T QuotaPeakPagedPoolUsage;
+    SIZE_T QuotaPagedPoolUsage;
+    SIZE_T QuotaPeakNonPagedPoolUsage;
+    SIZE_T QuotaNonPagedPoolUsage;
+    SIZE_T PagefileUsage;
+    SIZE_T PeakPagefileUsage;
+    SIZE_T PrivateUsage;
+    SIZE_T PrivateWorkingSetSize;
+    ULONG64 SharedCommitUsage;
+};
+
+quint64 processPrivateWorkingSetBytes(HANDLE hProcess)
 {
     if (!hProcess) {
         return 0;
     }
+    PROCESS_MEMORY_COUNTERS_EX2_COMPAT pmc2{};
+    pmc2.cb = sizeof(pmc2);
+    if (::K32GetProcessMemoryInfo(
+            hProcess,
+            reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pmc2),
+            sizeof(pmc2))) {
+        if (pmc2.PrivateWorkingSetSize > 0) {
+            return static_cast<quint64>(pmc2.PrivateWorkingSetSize);
+        }
+        if (pmc2.PrivateUsage > 0) {
+            return static_cast<quint64>(pmc2.PrivateUsage);
+        }
+        if (pmc2.WorkingSetSize > 0) {
+            return static_cast<quint64>(pmc2.WorkingSetSize);
+        }
+    }
     PROCESS_MEMORY_COUNTERS_EX pmc{};
     pmc.cb = sizeof(pmc);
-    if (::K32GetProcessMemoryInfo(hProcess, reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pmc), sizeof(pmc))) {
+    if (::K32GetProcessMemoryInfo(
+            hProcess,
+            reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pmc),
+            sizeof(pmc))) {
         if (pmc.PrivateUsage > 0) {
             return static_cast<quint64>(pmc.PrivateUsage);
         }
@@ -59,7 +103,7 @@ quint64 processPrivateUsageBytes(HANDLE hProcess)
     return 0;
 }
 
-quint64 pidPrivateUsageBytes(quint32 pid)
+quint64 pidPrivateWorkingSetBytes(quint32 pid)
 {
     if (pid == 0) {
         return 0;
@@ -68,7 +112,7 @@ quint64 pidPrivateUsageBytes(quint32 pid)
     if (!hProc) {
         return 0;
     }
-    const quint64 bytes = processPrivateUsageBytes(hProc);
+    const quint64 bytes = processPrivateWorkingSetBytes(hProc);
     ::CloseHandle(hProc);
     return bytes;
 }
@@ -568,8 +612,27 @@ void NetController::releaseWindowResources()
     if (m_window && m_window->isVisible()) {
         return;
     }
+    if (m_engine) {
+        m_engine->collectGarbage();
+        m_engine->clearComponentCache();
+    }
     m_window.clear();
     m_engine.reset();
+
+    const QPointer<NetController> self(this);
+    QTimer::singleShot(250, this, [self]() {
+        if (!self || self->m_shuttingDown) {
+            return;
+        }
+        if (self->m_window && self->m_window->isVisible()) {
+            return;
+        }
+        ::SetProcessWorkingSetSizeEx(
+            ::GetCurrentProcess(),
+            static_cast<SIZE_T>(-1),
+            static_cast<SIZE_T>(-1),
+            0);
+    });
 }
 
 void NetController::showWindow()
@@ -594,12 +657,185 @@ void NetController::showWindow()
         m_pollTimer->start();
     }
     pollTelemetryAsync(true);
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    if (m_googleDelayMs < 0 || m_githubDelayMs < 0 || (nowMs - m_lastConnectivityTestMs) > 60000) {
+        testConnectivity();
+    }
     const QPointer<NetController> self(this);
     QTimer::singleShot(900, this, [self]() {
         if (self && !self->m_shuttingDown && self->m_window && self->m_window->isVisible()) {
             self->pollTelemetryAsync(false);
         }
     });
+}
+
+void NetController::startPageCaptureAudit(const QString& outDir)
+{
+    const QString targetDir = QDir::cleanPath(outDir.trimmed());
+    if (targetDir.isEmpty()) {
+        return;
+    }
+    m_captureAuditMode = true;
+    QDir().mkpath(targetDir);
+
+    if (!ensureWindow()) {
+        std::fprintf(stderr, "[net][audit] Failed to initialize QQuickWindow for --capture-pages.\n");
+        std::fflush(stderr);
+        QTimer::singleShot(0, this, []() { QCoreApplication::exit(1); });
+        return;
+    }
+
+    if (m_theme) {
+        m_theme->updateFromAppearance(QStringLiteral("zh"), QStringLiteral("light"), QJsonObject{});
+    }
+    m_window->resize(1080, 720);
+    showWindow();
+    m_window->resize(1080, 720);
+
+    struct CaptureStep {
+        QString fileName;
+        int tab;
+        int meshSubtab;
+        QString toolsSubpage;
+        bool dark;
+    };
+
+    auto steps = std::make_shared<QList<CaptureStep>>(QList<CaptureStep>{
+        {QStringLiteral("01_dashboard_light.png"),     0, 0, QString(),                   false},
+        {QStringLiteral("02_proxies_light.png"),       1, 0, QString(),                   false},
+        {QStringLiteral("03_mesh_standby_light.png"),  2, 0, QString(),                   false},
+        {QStringLiteral("04_mesh_config_light.png"),   2, 1, QString(),                   false},
+        {QStringLiteral("05_mesh_toml_light.png"),     2, 2, QString(),                   false},
+        {QStringLiteral("06_profiles_light.png"),      3, 0, QString(),                   false},
+        {QStringLiteral("07_connections_light.png"),   4, 0, QString(),                   false},
+        {QStringLiteral("08_tools_root_light.png"),    5, 0, QString(),                   false},
+        {QStringLiteral("09_tools_scene_light.png"),   5, 0, QStringLiteral("scene"),     false},
+        {QStringLiteral("10_tools_network_light.png"), 5, 0, QStringLiteral("network"),   false},
+        {QStringLiteral("11_tools_remote_light.png"),  5, 0, QStringLiteral("remote"),    false},
+        {QStringLiteral("12_tools_migration_light.png"), 5, 0, QStringLiteral("migration"), false},
+        {QStringLiteral("13_tools_logs_light.png"),    5, 0, QStringLiteral("logs"),      false},
+        {QStringLiteral("14_dashboard_dark.png"),      0, 0, QString(),                   true},
+        {QStringLiteral("15_mesh_standby_dark.png"),   2, 0, QString(),                   true},
+    });
+
+    struct AuditState {
+        QString outDir;
+        QJsonArray pages;
+        int index = 0;
+        int savedCount = 0;
+        bool currentDark = false;
+    };
+    auto state = std::make_shared<AuditState>();
+    state->outDir = targetDir;
+
+    auto runStep = std::make_shared<std::function<void()>>();
+    const QPointer<NetController> self(this);
+
+    *runStep = [self, steps, state, runStep]() {
+        if (!self || self->m_shuttingDown) {
+            *runStep = nullptr;
+            return;
+        }
+        if (state->index >= steps->size()) {
+            const QJsonObject report{
+                {QStringLiteral("version"), self->appVersion()},
+                {QStringLiteral("timestamp"), QDateTime::currentDateTime().toString(Qt::ISODate)},
+                {QStringLiteral("platform"), QGuiApplication::platformName()},
+                {QStringLiteral("hardwareAccelerated"), self->m_hardwareAccelerated},
+                {QStringLiteral("windowSize"), QStringLiteral("1080x720")},
+                {QStringLiteral("savedCount"), state->savedCount},
+                {QStringLiteral("totalCount"), static_cast<int>(steps->size())},
+                {QStringLiteral("pages"), state->pages},
+            };
+            const QString reportPath = QDir(state->outDir).filePath(QStringLiteral("capture_report.json"));
+            writeJsonFile(reportPath, QJsonDocument(report));
+            std::fprintf(
+                stderr,
+                "[net][audit] Completed %d/%d page captures -> %s\n",
+                state->savedCount,
+                static_cast<int>(steps->size()),
+                reportPath.toUtf8().constData());
+            std::fflush(stderr);
+            const int exitCode = (state->savedCount == steps->size()) ? 0 : 1;
+            *runStep = nullptr;
+            self->beginShutdown();
+            QCoreApplication::exit(exitCode);
+            return;
+        }
+
+        const CaptureStep& step = steps->at(state->index);
+        const bool themeChanged = (step.dark != state->currentDark);
+        if (themeChanged && self->m_theme) {
+            self->m_theme->updateFromAppearance(
+                QStringLiteral("zh"),
+                step.dark ? QStringLiteral("dark") : QStringLiteral("light"),
+                QJsonObject{});
+            state->currentDark = step.dark;
+        }
+
+        QElapsedTimer switchTimer;
+        switchTimer.start();
+        self->openPage(step.tab, step.toolsSubpage);
+        if (step.tab == 2) {
+            self->setMeshSubtab(step.meshSubtab);
+        }
+        if (self->m_window) {
+            if (self->m_window->width() != 1080 || self->m_window->height() != 720) {
+                self->m_window->resize(1080, 720);
+            }
+            self->m_window->requestUpdate();
+        }
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+        const qint64 switchMs = switchTimer.elapsed();
+
+        const int settleMs = themeChanged ? 520 : 420;
+        QTimer::singleShot(settleMs, self.data(), [self, steps, state, runStep, step, switchMs]() {
+            if (!self || self->m_shuttingDown) {
+                return;
+            }
+            QImage img;
+            if (self->m_window) {
+                img = self->m_window->grabWindow();
+            }
+            const QString filePath = QDir(state->outDir).filePath(step.fileName);
+            const bool saved = !img.isNull() && img.save(filePath, "PNG");
+            if (saved) {
+                ++state->savedCount;
+            }
+            const quint64 memBytes = processPrivateWorkingSetBytes(::GetCurrentProcess());
+            const double memMb = std::round(
+                (static_cast<double>(memBytes > 0 ? memBytes : mh::currentProcessWorkingSetBytes()) / (1024.0 * 1024.0)) * 10.0) / 10.0;
+
+            state->pages.append(QJsonObject{
+                {QStringLiteral("file"), step.fileName},
+                {QStringLiteral("tab"), step.tab},
+                {QStringLiteral("meshSubtab"), step.meshSubtab},
+                {QStringLiteral("toolsSubpage"), step.toolsSubpage},
+                {QStringLiteral("dark"), step.dark},
+                {QStringLiteral("saved"), saved},
+                {QStringLiteral("width"), img.width()},
+                {QStringLiteral("height"), img.height()},
+                {QStringLiteral("switchMs"), switchMs},
+                {QStringLiteral("privateWorkingSetMb"), memMb},
+            });
+            std::fprintf(
+                stderr,
+                "[net][audit] %s saved=%d (%dx%d) switch=%lldms mem=%.1fMB\n",
+                step.fileName.toUtf8().constData(),
+                saved ? 1 : 0,
+                img.width(),
+                img.height(),
+                static_cast<long long>(switchMs),
+                memMb);
+            std::fflush(stderr);
+
+            ++state->index;
+            QTimer::singleShot(60, self.data(), [runStep]() { (*runStep)(); });
+        });
+    };
+
+    // Wait briefly for initial scene probe, live telemetry, and connectivity latency to populate
+    QTimer::singleShot(1800, this, [runStep]() { (*runStep)(); });
 }
 
 void NetController::hideWindow()
@@ -891,15 +1127,18 @@ void NetController::evaluateSceneAsync(bool notifyOnChange, bool forceProbe)
     emit sceneChanged();
 
     const UnifiedSceneSettings cfg = m_sceneSettings;
+    const bool auditOnly = m_captureAuditMode;
     const QPointer<NetController> self(this);
 
-    enqueueTask([this, self, cfg, notifyOnChange, forceProbe]() {
+    enqueueTask([this, self, cfg, notifyOnChange, forceProbe, auditOnly]() {
         const mh::AdaptiveSettings probeCfg = SceneEngine::toProbeAdaptiveSettings(cfg);
         const mh::NetworkEnvironmentSnapshot env = mh::captureNetworkEnvironment(probeCfg, forceProbe);
         const QList<bool> extraHits = SceneEngine::probeExtraTargets(cfg, env);
         const SceneDecision nextDecision = SceneEngine::evaluate(cfg, env, env.probes, extraHits);
 
-        applySceneDecisionOnWorker(nextDecision, notifyOnChange);
+        if (!auditOnly) {
+            applySceneDecisionOnWorker(nextDecision, notifyOnChange);
+        }
 
         QMetaObject::invokeMethod(this, [self, env, nextDecision]() {
             if (!self) {
@@ -916,6 +1155,9 @@ void NetController::evaluateSceneAsync(bool notifyOnChange, bool forceProbe)
             QTimer::singleShot(300, self.data(), [self]() {
                 if (self && !self->m_shuttingDown) {
                     self->pollTelemetryAsync(true);
+                    if (self->m_window && self->m_window->isVisible()) {
+                        self->testConnectivity();
+                    }
                 }
             });
         }, Qt::QueuedConnection);
@@ -1016,12 +1258,12 @@ void NetController::pollTelemetryAsync(bool forceProxyRefresh)
     const QPointer<NetController> self(this);
 
     enqueueTask([this, self, localCoreRunning, runtimeKind, gw, effectiveSrc, wantProxies, wantConns, wantMesh]() {
-        // 1. Memory telemetry (PrivateUsage matches Task Manager private working set)
-        const quint64 uiBytes = processPrivateUsageBytes(::GetCurrentProcess());
+        // 1. Memory telemetry (PrivateWorkingSetSize matches Windows Task Manager)
+        const quint64 uiBytes = processPrivateWorkingSetBytes(::GetCurrentProcess());
         const double uiMb = static_cast<double>(uiBytes > 0 ? uiBytes : mh::currentProcessWorkingSetBytes()) / (1024.0 * 1024.0);
         double proxyMb = 0.0;
         if (m_proxyProcess.isRunning()) {
-            const quint64 priv = pidPrivateUsageBytes(m_proxyProcess.processId());
+            const quint64 priv = pidPrivateWorkingSetBytes(m_proxyProcess.processId());
             const quint64 bytes = (priv > 0) ? priv : m_proxyProcess.workingSetBytes();
             proxyMb = static_cast<double>(bytes) / (1024.0 * 1024.0);
         }
@@ -1087,6 +1329,12 @@ void NetController::pollTelemetryAsync(bool forceProxyRefresh)
             meshRunning = m_meshWorker->isWorkerRunning();
             meshPid = m_meshWorker->workerPid();
             meshMb = m_meshWorker->workerMemoryMb();
+            if (meshRunning && meshPid > 0) {
+                const quint64 meshPriv = pidPrivateWorkingSetBytes(static_cast<quint32>(meshPid));
+                if (meshPriv > 0) {
+                    meshMb = static_cast<double>(meshPriv) / (1024.0 * 1024.0);
+                }
+            }
             meshFfi = m_meshWorker->ffiLoaded();
             meshErr = m_meshWorker->loadError();
             if (meshRunning && wantMesh) {

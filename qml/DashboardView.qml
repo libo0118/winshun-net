@@ -43,6 +43,8 @@ Item {
     // Detect if live connections carry process names (L1 side-router has no local process names)
     readonly property bool connListHasProcess: {
         const _cnt = controller.proxyConnectionsCount
+        const _tier = controller.proxyTier
+        const _src = controller.effectiveProxySource
         const m = controller.connectionModel
         if (!m || m.count <= 0) return false
         const sample = Math.min(m.count, 16)
@@ -397,7 +399,7 @@ Item {
                         UiControls.NetScallopedFab {
                             Layout.alignment: Qt.AlignVCenter
                             implicitWidth: 78
-                            implicitHeight: 88
+                            implicitHeight: 86
                             active: !dashRoot.isProxyL1 && controller.proxyRunning
                             busy: controller.busy
                             iconOverride: dashRoot.isProxyL1 ? "bolt" : ""
@@ -579,7 +581,7 @@ Item {
                         UiControls.NetScallopedFab {
                             Layout.alignment: Qt.AlignVCenter
                             implicitWidth: 78
-                            implicitHeight: 88
+                            implicitHeight: 86
                             active: dashRoot.meshActive
                             busy: controller.busy
                             caption: dashRoot.meshActive

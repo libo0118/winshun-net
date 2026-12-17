@@ -163,7 +163,7 @@ public:
 
     // Global getters
     UnifiedTheme* theme() const { return m_theme; }
-    QString appVersion() const { return QStringLiteral("1.0.1"); }
+    QString appVersion() const { return QStringLiteral("1.0.2"); }
     bool isElevated() const { return m_isElevated; }
     bool hardwareAccelerated() const { return m_hardwareAccelerated; }
     bool standaloneMode() const { return m_standaloneMode; }
@@ -281,6 +281,7 @@ public:
     Q_INVOKABLE void hideWindow();
     Q_INVOKABLE void flushDnsCache();
     Q_INVOKABLE void setDialogOpen(bool open);
+    void startPageCaptureAudit(const QString& outDir);
 
     // Scene & Synergy invokables
     Q_INVOKABLE void saveSceneSettings(const QVariantMap& cfg);
@@ -469,6 +470,7 @@ private:
     QString m_pluginDir;
     QString m_dataDir;
     bool m_standaloneMode = false;
+    bool m_captureAuditMode = false;
     bool m_isElevated = false;
     bool m_hardwareAccelerated = true;
     bool m_initialized = false;
@@ -535,6 +537,7 @@ private:
     QVariantList m_downHistory;
     int m_googleDelayMs = -1;
     int m_githubDelayMs = -1;
+    qint64 m_lastConnectivityTestMs = 0;
     int m_pollCounter = 0;
 
     // Mesh state
@@ -587,6 +590,7 @@ private:
     std::atomic<bool> m_pollInFlight{false};
     std::atomic<bool> m_pollQueued{false};
     std::atomic<bool> m_sceneEvalInFlight{false};
+    std::atomic<bool> m_connectivityInFlight{false};
     std::atomic<bool> m_workerStop{false};
     std::mutex m_workerMutex;
     std::condition_variable m_workerCv;

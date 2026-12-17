@@ -6,7 +6,7 @@
     "zh": "Win顺 智能网络",
     "en": "WinShun Smart Network"
   },
-  "version": "1.0.1",
+  "version": "1.0.2",
   "minWinShun": "0.25.0",
   "description": {
     "zh": "双引擎融合插件：集成 Mihomo Meta 自适应代理（L1/L2/L3）与 EasyTier 异地组网（按需独立子进程），统一场景感知协同、动态路由防冲突、多订阅与节点测速、WireGuard VPN Portal 及旧插件配置一键迁移。",

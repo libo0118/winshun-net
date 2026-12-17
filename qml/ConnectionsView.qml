@@ -11,6 +11,8 @@ Item {
 
     readonly property bool hasProcessNames: {
         const _cnt = controller.proxyConnectionsCount
+        const _tier = controller.proxyTier
+        const _src = controller.effectiveProxySource
         const m = controller.connectionModel
         if (!m || m.count <= 0) return false
         const sample = Math.min(m.count, 16)
@@ -112,40 +114,51 @@ Item {
                             controller.connectionFilter = text
                         }
                     }
-                    onActiveFocusChanged: {
-                        if (!activeFocus && text.trim().length === 0) {
-                            connRoot.searchOpen = false
-                        }
-                    }
-                }
-
-                UiControls.NetIconButton {
-                    visible: connRoot.searchOpen
-                    iconName: "close"
-                    tooltipText: "收起筛选"
-                    onClicked: {
+                    Keys.onEscapePressed: {
                         searchField.text = ""
                         controller.connectionFilter = ""
                         connRoot.searchOpen = false
                     }
                 }
 
-                UiControls.NetIconButton {
-                    visible: !connRoot.searchOpen
-                    iconName: "search"
-                    tooltipText: "搜索连接 (Ctrl+F)"
-                    onClicked: connRoot.focusSearch()
-                }
+                UiControls.NetIconPillGroup {
+                    UiControls.NetIconButton {
+                        visible: connRoot.searchOpen
+                        iconName: "close"
+                        iconSize: 15
+                        buttonSize: 28
+                        iconColor: theme.text
+                        tooltipText: "收起筛选"
+                        onClicked: {
+                            searchField.text = ""
+                            controller.connectionFilter = ""
+                            connRoot.searchOpen = false
+                        }
+                    }
 
-                UiControls.NetIconButton {
-                    id: connMoreBtn
-                    iconName: "more"
-                    tooltipText: "更多操作"
-                    onClicked: {
-                        const pt = connMoreBtn.mapToItem(connRoot, 0, connMoreBtn.height)
-                        connMoreMenu.x = Math.max(12, Math.min(connRoot.width - connMoreMenu.width - 12, Math.floor(pt.x + connMoreBtn.width - connMoreMenu.width)))
-                        connMoreMenu.y = Math.floor(pt.y + 6)
-                        connMoreMenu.open()
+                    UiControls.NetIconButton {
+                        visible: !connRoot.searchOpen
+                        iconName: "search"
+                        iconSize: 16
+                        buttonSize: 28
+                        iconColor: theme.text
+                        tooltipText: "搜索连接 (Ctrl+F)"
+                        onClicked: connRoot.focusSearch()
+                    }
+
+                    UiControls.NetIconButton {
+                        id: connMoreBtn
+                        iconName: "more"
+                        iconSize: 16
+                        buttonSize: 28
+                        iconColor: theme.text
+                        tooltipText: "更多操作"
+                        onClicked: {
+                            const pt = connMoreBtn.mapToItem(connRoot, 0, connMoreBtn.height)
+                            connMoreMenu.x = Math.max(12, Math.min(connRoot.width - connMoreMenu.width - 12, Math.floor(pt.x + connMoreBtn.width - connMoreMenu.width)))
+                            connMoreMenu.y = Math.floor(pt.y + 6)
+                            connMoreMenu.open()
+                        }
                     }
                 }
             }
@@ -250,7 +263,7 @@ Item {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: controller.connectionFilter.length > 0
                                     ? "无匹配连接"
-                                    : (controller.proxyRunning ? "暂无活跃连接" : "代理内核待机中")
+                                    : ((controller.proxyRunning || controller.proxyTier === "L1") ? "暂无活跃连接" : "代理内核待机中")
                                 color: theme.subtext
                                 font.pixelSize: theme.fontSizeSmall
                             }
@@ -411,7 +424,7 @@ Item {
                             text: connRoot.selectedConn
                                 ? ((connRoot.selectedConn.processName && connRoot.selectedConn.processName !== "-")
                                     ? connRoot.selectedConn.processName
-                                    : connRoot.selectedConn.host)
+                                    : "连接详情")
                                 : ""
                             color: theme.text
                             font.pixelSize: theme.fontSizeSection

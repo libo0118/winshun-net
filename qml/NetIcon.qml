@@ -193,13 +193,15 @@ Item {
         }
     }
 
-    readonly property string activeStrokePath: isSolidOnly ? "" : strokePathFor(key)
+    readonly property bool skipStroke: isSolidOnly || (isFilled && (key === "dashboard" || key === "bolt"))
+    readonly property string activeStrokePath: skipStroke ? "" : strokePathFor(key)
     readonly property string activeFillPath: fillPathFor(key, isFilled)
 
     Shape {
         width: 24
         height: 24
-        preferredRendererType: controller.hardwareAccelerated ? Shape.CurveRenderer : Shape.GeometryRenderer
+        preferredRendererType: Shape.GeometryRenderer
+        antialiasing: true
         transform: Scale {
             xScale: iconRoot.width / 24.0
             yScale: iconRoot.height / 24.0
