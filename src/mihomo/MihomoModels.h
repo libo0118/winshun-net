@@ -102,6 +102,7 @@ struct PhysicalInterfaceInfo {
     QString gatewayMac;
     QString ssid;
     bool isWifi = false;
+    bool isWwan = false;
     bool isDefaultRoute = false;
     quint32 metric = 0;
 

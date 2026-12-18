@@ -194,6 +194,37 @@ void classifySceneForAnchor(const QString& anchorName, const QString& anchorHost
     if (outLabel) *outLabel = QStringLiteral("信任内网");
 }
 
+const mh::PhysicalInterfaceInfo* findPrimaryDefaultInterface(const mh::NetworkEnvironmentSnapshot& env)
+{
+    for (const mh::PhysicalInterfaceInfo& iface : env.interfaces) {
+        if (iface.isDefaultRoute) {
+            return &iface;
+        }
+    }
+    return nullptr;
+}
+
+QList<mh::PhysicalInterfaceInfo> activeSceneInterfaces(const mh::NetworkEnvironmentSnapshot& env)
+{
+    if (const mh::PhysicalInterfaceInfo* defIface = findPrimaryDefaultInterface(env)) {
+        return {*defIface};
+    }
+    return env.interfaces;
+}
+
+bool probeMatchesDefaultInterface(const mh::PhysicalInterfaceInfo* defIface, const mh::SideRouterProbeResult& probe)
+{
+    if (!defIface) {
+        return true;
+    }
+    const QString via = probe.viaInterface.trimmed();
+    const QString defName = defIface->friendlyName.trimmed();
+    if (!via.isEmpty() && !defName.isEmpty() && via.compare(defName, Qt::CaseInsensitive) != 0) {
+        return false;
+    }
+    return true;
+}
+
 const mh::SideRouterAnchor* findAnchorForProbe(
     const QList<mh::SideRouterAnchor>& anchors,
     const mh::SideRouterProbeResult& probe)
@@ -573,13 +604,22 @@ SceneDecision SceneEngine::evaluate(
         return d;
     }
 
-    // 4. L1: Default gateway is a reachable enabled side-router anchor
+    const mh::PhysicalInterfaceInfo* defIface = findPrimaryDefaultInterface(env);
+
+    // 4. L1: Default gateway on the active default-route interface is a reachable enabled side-router anchor
     for (const mh::SideRouterProbeResult& probe : anchorProbes) {
         if (!probe.isDefaultGateway || (!probe.proxyReachable && !probe.apiReachable)) {
             continue;
         }
+        if (!probeMatchesDefaultInterface(defIface, probe)) {
+            continue;
+        }
         const mh::SideRouterAnchor* anchor = findAnchorForProbe(cfg.anchors, probe);
         if (!anchor) {
+            continue;
+        }
+        if (defIface && !defIface->gatewayIpv4.trimmed().isEmpty()
+            && defIface->gatewayIpv4.trimmed().compare(anchor->host.trimmed(), Qt::CaseInsensitive) != 0) {
             continue;
         }
         classifySceneForAnchor(anchor->name, anchor->host, &d.sceneName, &d.sceneLabel);
@@ -596,13 +636,20 @@ SceneDecision SceneEngine::evaluate(
         return d;
     }
 
-    // 5. L2: Same physical subnet reachable side-router (strictly requires sameSubnet to prevent EasyTier loopback!)
+    // 5. L2: Same physical subnet on the active default-route interface (prevents secondary NIC / EasyTier hijacking)
     for (const mh::SideRouterProbeResult& probe : anchorProbes) {
         if (!probe.sameSubnet || (!probe.proxyReachable && !probe.apiReachable)) {
             continue;
         }
+        if (!probeMatchesDefaultInterface(defIface, probe)) {
+            continue;
+        }
         const mh::SideRouterAnchor* anchor = findAnchorForProbe(cfg.anchors, probe);
         if (!anchor) {
+            continue;
+        }
+        if (defIface && !defIface->localIpv4.trimmed().isEmpty()
+            && !mh::isIpInSameSubnet(defIface->localIpv4, defIface->prefixLength, anchor->host)) {
             continue;
         }
         classifySceneForAnchor(anchor->name, anchor->host, &d.sceneName, &d.sceneLabel);
@@ -622,7 +669,7 @@ SceneDecision SceneEngine::evaluate(
         return d;
     }
 
-    // 6. Trusted Gateway MAC / Wi-Fi SSID match on physical interfaces
+    // 6. Trusted Gateway MAC / Wi-Fi SSID match on active default-route physical interface
     QSet<QString> trustedMacs;
     for (const QString& m : cfg.trustedGatewayMacs) {
         const QString nm = normalizeMac(m);
@@ -639,7 +686,8 @@ SceneDecision SceneEngine::evaluate(
         if (!a.ssid.trimmed().isEmpty()) trustedSsids.insert(a.ssid.trimmed().toLower());
     }
 
-    for (const mh::PhysicalInterfaceInfo& iface : env.interfaces) {
+    const QList<mh::PhysicalInterfaceInfo> checkIfaces = activeSceneInterfaces(env);
+    for (const mh::PhysicalInterfaceInfo& iface : checkIfaces) {
         const QString mac = normalizeMac(iface.gatewayMac);
         const QString ssid = iface.ssid.trimmed().toLower();
         if (!mac.isEmpty() && trustedMacs.contains(mac)) {
@@ -907,18 +955,19 @@ QList<bool> SceneEngine::probeExtraTargets(
     QList<bool> hits;
     hits.reserve(cfg.extraProbeTargets.size());
     const int timeoutMs = std::clamp(cfg.probeTimeoutMs, 150, 10000);
+    const QList<mh::PhysicalInterfaceInfo> probeIfaces = activeSceneInterfaces(env);
 
     for (const QString& rawTarget : cfg.extraProbeTargets) {
         bool reachable = false;
 #ifdef _WIN32
         const QString trimmed = rawTarget.trimmed();
         const qsizetype colon = trimmed.lastIndexOf(QLatin1Char(':'));
-        if (colon > 0 && !env.interfaces.isEmpty()) {
+        if (colon > 0 && !probeIfaces.isEmpty()) {
             const QString host = trimmed.left(colon).trimmed();
             bool okPort = false;
             const int port = trimmed.mid(colon + 1).trimmed().toInt(&okPort);
             if (okPort && port > 0 && port <= 65535) {
-                for (const mh::PhysicalInterfaceInfo& iface : env.interfaces) {
+                for (const mh::PhysicalInterfaceInfo& iface : probeIfaces) {
                     if (probeTcpViaInterface(iface, host, port, timeoutMs)) {
                         reachable = true;
                         break;

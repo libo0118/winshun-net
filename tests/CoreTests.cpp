@@ -222,6 +222,43 @@ void testSceneEngineAndDynamicCidrs()
         NET_ASSERT(d.meshShouldRun);
     }
 
+    // 5b. Multi-NIC WWAN default route + secondary WLAN on office subnet -> L3 + EasyTier run
+    {
+        mh::PhysicalInterfaceInfo wwan;
+        wwan.ifIndex = 20;
+        wwan.friendlyName = QStringLiteral("蜂窝网络");
+        wwan.localIpv4 = QStringLiteral("10.7.52.56");
+        wwan.prefixLength = 24;
+        wwan.gatewayIpv4 = QStringLiteral("10.7.52.1");
+        wwan.isWwan = true;
+        wwan.isDefaultRoute = true;
+        wwan.metric = 266;
+
+        mh::PhysicalInterfaceInfo wlan;
+        wlan.ifIndex = 33;
+        wlan.friendlyName = QStringLiteral("WLAN");
+        wlan.localIpv4 = QStringLiteral("192.168.6.166");
+        wlan.prefixLength = 24;
+        wlan.gatewayIpv4 = QStringLiteral("192.168.6.252");
+        wlan.gatewayMac = QStringLiteral("cc:d8:43:c7:5d:8d");
+        wlan.ssid = QStringLiteral("Lab-5G");
+        wlan.isWifi = true;
+        wlan.isDefaultRoute = false;
+        wlan.metric = 501;
+
+        mh::NetworkEnvironmentSnapshot env;
+        env.interfaces = {wwan, wlan};
+        const QList<mh::SideRouterProbeResult> probes = {
+            makeProbe(QStringLiteral("proxy-gw"), QStringLiteral("192.168.10.252"), false, false, false),
+            makeProbe(QStringLiteral("office-proxy-gw"), QStringLiteral("192.168.6.252"), true, true, true, true, QStringLiteral("WLAN")),
+        };
+        const net::SceneDecision d = net::SceneEngine::evaluate(cfg, env, probes);
+        NET_ASSERT_MSG(d.sceneName == QLatin1String("external"), d.sceneName);
+        NET_ASSERT_MSG(d.proxyTier == QLatin1String("L3"), d.proxyTier);
+        NET_ASSERT(!d.meshShouldStandby);
+        NET_ASSERT(d.meshShouldRun);
+    }
+
     // 6. Manual overrides
     {
         mh::PhysicalInterfaceInfo nic;

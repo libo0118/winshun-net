@@ -346,6 +346,7 @@ QList<PhysicalInterfaceInfo> enumeratePhysicalInterfaces()
         info.gatewayIpv4 = gwIp;
         info.gatewayMac = resolveGatewayMac(info.ifIndex, localIp, gwIp, arpTable);
         info.isWifi = (aa->IfType == IF_TYPE_IEEE80211);
+        info.isWwan = (aa->IfType == 243 /* IF_TYPE_WWANPP */ || aa->IfType == 244 /* IF_TYPE_WWANPP2 */);
         if (info.isWifi && aa->AdapterName) {
             const QString guidKey = QString::fromLatin1(aa->AdapterName).toLower();
             info.ssid = wifiSsids.value(guidKey);
@@ -392,6 +393,16 @@ QList<PhysicalInterfaceInfo> enumeratePhysicalInterfaces()
     return out;
 }
 
+const PhysicalInterfaceInfo* findDefaultPhysicalInterface(const QList<PhysicalInterfaceInfo>& interfaces)
+{
+    for (const PhysicalInterfaceInfo& iface : interfaces) {
+        if (iface.isDefaultRoute) {
+            return &iface;
+        }
+    }
+    return interfaces.isEmpty() ? nullptr : &interfaces.first();
+}
+
 struct PendingSideRouterProbe {
     SOCKET sock = INVALID_SOCKET;
     qsizetype resultIndex = -1;
@@ -412,6 +423,14 @@ QList<SideRouterProbeResult> probeSideRoutersViaPhysicalInterfaces(
     ensureWinsockInitialized();
 
     QList<SideRouterProbeResult> results;
+    QList<PhysicalInterfaceInfo> activeInterfaces;
+    if (const PhysicalInterfaceInfo* defIface = findDefaultPhysicalInterface(interfaces);
+        defIface && defIface->isDefaultRoute) {
+        activeInterfaces.append(*defIface);
+    } else {
+        activeInterfaces = interfaces;
+    }
+
     struct ParsedAnchor {
         SideRouterAnchor anchor;
         IN_ADDR addr{};
@@ -435,11 +454,11 @@ QList<SideRouterProbeResult> probeSideRoutersViaPhysicalInterfaces(
         r.host = host;
         r.proxyPort = (a.proxyPort >= 1 && a.proxyPort <= 65535) ? a.proxyPort : 7890;
         r.apiPort = (a.apiPort >= 1 && a.apiPort <= 65535) ? a.apiPort : 9090;
-        for (const PhysicalInterfaceInfo& iface : interfaces) {
+        for (const PhysicalInterfaceInfo& iface : activeInterfaces) {
             if (isIpInSameSubnet(iface.localIpv4, iface.prefixLength, host)) {
                 r.sameSubnet = true;
             }
-            if (iface.gatewayIpv4.compare(host, Qt::CaseInsensitive) == 0) {
+            if (iface.isDefaultRoute && iface.gatewayIpv4.compare(host, Qt::CaseInsensitive) == 0) {
                 r.isDefaultGateway = true;
             }
         }
@@ -447,13 +466,13 @@ QList<SideRouterProbeResult> probeSideRoutersViaPhysicalInterfaces(
         validAnchors.append({a, addr});
     }
 
-    if (validAnchors.isEmpty() || interfaces.isEmpty()) {
+    if (validAnchors.isEmpty() || activeInterfaces.isEmpty()) {
         return results;
     }
 
     const int effectiveTimeout = std::clamp(timeoutMs, 150, 3000);
     std::vector<PendingSideRouterProbe> probes;
-    probes.reserve(static_cast<size_t>(validAnchors.size() * interfaces.size() * 2));
+    probes.reserve(static_cast<size_t>(validAnchors.size() * activeInterfaces.size() * 2));
 
     QElapsedTimer timer;
     timer.start();
@@ -522,9 +541,9 @@ QList<SideRouterProbeResult> probeSideRoutersViaPhysicalInterfaces(
     for (qsizetype i = 0; i < validAnchors.size(); ++i) {
         const ParsedAnchor& pa = validAnchors.at(i);
         const SideRouterProbeResult& r = results.at(i);
-        for (const PhysicalInterfaceInfo& iface : interfaces) {
+        for (const PhysicalInterfaceInfo& iface : activeInterfaces) {
             const bool sameSub = isIpInSameSubnet(iface.localIpv4, iface.prefixLength, r.host);
-            const bool isDefGw = (iface.gatewayIpv4.compare(r.host, Qt::CaseInsensitive) == 0);
+            const bool isDefGw = (iface.isDefaultRoute && iface.gatewayIpv4.compare(r.host, Qt::CaseInsensitive) == 0);
             launchProbe(i, pa.addr, r.proxyPort, false, iface, sameSub, isDefGw);
             if (r.apiPort != r.proxyPort) {
                 launchProbe(i, pa.addr, r.apiPort, true, iface, sameSub, isDefGw);
@@ -653,16 +672,6 @@ bool isAnchorEnabledInSettings(const AdaptiveSettings& settings, const SideRoute
     return true;
 }
 
-const PhysicalInterfaceInfo* findDefaultPhysicalInterface(const QList<PhysicalInterfaceInfo>& interfaces)
-{
-    for (const PhysicalInterfaceInfo& iface : interfaces) {
-        if (iface.isDefaultRoute) {
-            return &iface;
-        }
-    }
-    return interfaces.isEmpty() ? nullptr : &interfaces.first();
-}
-
 } // namespace
 
 bool isVirtualOrTunnelAdapterName(const QString& friendlyName, const QString& description)
@@ -752,19 +761,28 @@ NetworkEnvironmentSnapshot captureNetworkEnvironment(
         // Always probe if any enabled side-router is on the same subnet or is the default gateway,
         // or if the default physical interface is not already matched by trusted MAC/SSID.
         bool hasSameSubnetOrGwAnchor = false;
+        const PhysicalInterfaceInfo* defIface = findDefaultPhysicalInterface(snap.interfaces);
         for (const SideRouterAnchor& a : settings.sideRouters) {
             if (!a.enabled || a.host.trimmed().isEmpty()) {
                 continue;
             }
-            for (const PhysicalInterfaceInfo& iface : snap.interfaces) {
-                if (isIpInSameSubnet(iface.localIpv4, iface.prefixLength, a.host)
-                    || iface.gatewayIpv4.compare(a.host.trimmed(), Qt::CaseInsensitive) == 0) {
+            if (defIface && defIface->isDefaultRoute) {
+                if (isIpInSameSubnet(defIface->localIpv4, defIface->prefixLength, a.host)
+                    || defIface->gatewayIpv4.compare(a.host.trimmed(), Qt::CaseInsensitive) == 0) {
                     hasSameSubnetOrGwAnchor = true;
                     break;
                 }
-            }
-            if (hasSameSubnetOrGwAnchor) {
-                break;
+            } else {
+                for (const PhysicalInterfaceInfo& iface : snap.interfaces) {
+                    if (isIpInSameSubnet(iface.localIpv4, iface.prefixLength, a.host)
+                        || iface.gatewayIpv4.compare(a.host.trimmed(), Qt::CaseInsensitive) == 0) {
+                        hasSameSubnetOrGwAnchor = true;
+                        break;
+                    }
+                }
+                if (hasSameSubnetOrGwAnchor) {
+                    break;
+                }
             }
         }
 

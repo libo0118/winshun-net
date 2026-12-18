@@ -683,6 +683,7 @@ QVariantMap PhysicalInterfaceInfo::toVariantMap() const
         {QStringLiteral("gatewayMac"), gatewayMac},
         {QStringLiteral("ssid"), ssid},
         {QStringLiteral("isWifi"), isWifi},
+        {QStringLiteral("isWwan"), isWwan},
         {QStringLiteral("isDefaultRoute"), isDefaultRoute},
         {QStringLiteral("metric"), metric},
     };
