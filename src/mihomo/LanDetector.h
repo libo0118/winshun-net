@@ -12,7 +12,8 @@ bool isIpInSameSubnet(const QString& localIpv4, int prefixLength, const QString&
 
 NetworkEnvironmentSnapshot captureNetworkEnvironment(
     const AdaptiveSettings& settings,
-    bool forceRunProbes = false);
+    bool forceRunProbes = false,
+    bool includeWifiSsid = false);
 
 AdaptiveDecision evaluateAdaptiveDecision(
     const AdaptiveSettings& settings,

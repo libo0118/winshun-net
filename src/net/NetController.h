@@ -413,7 +413,7 @@ private:
     // Scene engine & synergy
     void syncNetworkWatcherState();
     void scheduleSceneCheck(int delayMs);
-    void evaluateSceneAsync(bool notifyOnChange, bool forceProbe);
+    void evaluateSceneAsync(bool notifyOnChange, bool forceProbe, bool includeWifiSsid = false);
     void applySceneDecisionOnWorker(const SceneDecision& decision, bool notifyUser);
     void syncDynamicMeshRoutesIfChanged(bool allowReload);
     void pollTelemetryAsync(bool forceProxyRefresh = false);

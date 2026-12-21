@@ -1167,7 +1167,7 @@ void NetController::scheduleSceneCheck(int delayMs)
     m_sceneDebounceTimer->start(std::clamp(delayMs, 200, 15000));
 }
 
-void NetController::evaluateSceneAsync(bool notifyOnChange, bool forceProbe)
+void NetController::evaluateSceneAsync(bool notifyOnChange, bool forceProbe, bool includeWifiSsid)
 {
     if (m_shuttingDown) {
         return;
@@ -1183,9 +1183,9 @@ void NetController::evaluateSceneAsync(bool notifyOnChange, bool forceProbe)
     const bool auditOnly = m_captureAuditMode;
     const QPointer<NetController> self(this);
 
-    enqueueTask([this, self, cfg, notifyOnChange, forceProbe, auditOnly]() {
+    enqueueTask([this, self, cfg, notifyOnChange, forceProbe, includeWifiSsid, auditOnly]() {
         const mh::AdaptiveSettings probeCfg = SceneEngine::toProbeAdaptiveSettings(cfg);
-        const mh::NetworkEnvironmentSnapshot env = mh::captureNetworkEnvironment(probeCfg, forceProbe);
+        const mh::NetworkEnvironmentSnapshot env = mh::captureNetworkEnvironment(probeCfg, forceProbe, includeWifiSsid);
         const QList<bool> extraHits = SceneEngine::probeExtraTargets(cfg, env);
         const SceneDecision nextDecision = SceneEngine::evaluate(cfg, env, env.probes, extraHits);
 
@@ -1591,7 +1591,11 @@ void NetController::setAutoSyncMeshRoutes(bool enabled)
 
 void NetController::triggerSceneCheckNow(bool forceProbe)
 {
-    evaluateSceneAsync(false, forceProbe);
+    const bool includeWifiSsid = forceProbe
+        && m_window && m_window->isVisible()
+        && m_activeTab == 5
+        && m_toolsSubpage == QLatin1String("scene");
+    evaluateSceneAsync(false, forceProbe, includeWifiSsid);
 }
 
 void NetController::addTrustedGatewayMac(const QString& mac)

@@ -23,6 +23,7 @@
 #include <atomic>
 #include <cstring>
 #include <limits>
+#include <mutex>
 #include <vector>
 
 namespace mh {
@@ -110,6 +111,27 @@ QString normalizeMac(const QString& raw)
     return QStringLiteral("%1:%2:%3:%4:%5:%6")
         .arg(hex.mid(0, 2), hex.mid(2, 2), hex.mid(4, 2),
              hex.mid(6, 2), hex.mid(8, 2), hex.mid(10, 2));
+}
+
+enum class WifiSsidQueryMode {
+    Disabled,
+    UseCacheOrQueryOnChange,
+    ForceRefresh,
+};
+
+bool hasConfiguredSsidRule(const AdaptiveSettings& settings)
+{
+    for (const QString& s : settings.trustedSsids) {
+        if (!s.trimmed().isEmpty()) {
+            return true;
+        }
+    }
+    for (const SideRouterAnchor& a : settings.sideRouters) {
+        if (a.enabled && !a.ssid.trimmed().isEmpty()) {
+            return true;
+        }
+    }
+    return false;
 }
 
 QHash<QString, QString> loadWifiSsidsByGuid()
@@ -260,7 +282,7 @@ QString resolveGatewayMac(quint32 ifIndex, const QString& localIp, const QString
     return {};
 }
 
-QList<PhysicalInterfaceInfo> enumeratePhysicalInterfaces()
+QList<PhysicalInterfaceInfo> enumeratePhysicalInterfaces(WifiSsidQueryMode ssidMode)
 {
     QList<PhysicalInterfaceInfo> out;
     ULONG bufLen = 32 * 1024;
@@ -285,8 +307,14 @@ QList<PhysicalInterfaceInfo> enumeratePhysicalInterfaces()
     }
 
     const QHash<QString, QString> arpTable = loadArpTable();
-    const QHash<QString, QString> wifiSsids = loadWifiSsidsByGuid();
     const QHash<quint32, quint32> defaultRouteMetrics = loadDefaultRouteMetricsByIfIndex();
+
+    struct PendingWifiLookup {
+        qsizetype outIdx = -1;
+        QString cacheKey;
+        QString guidKey;
+    };
+    std::vector<PendingWifiLookup> wifiLookups;
 
     qsizetype bestDefaultIdx = -1;
     quint32 bestDefaultMetric = std::numeric_limits<quint32>::max();
@@ -347,10 +375,6 @@ QList<PhysicalInterfaceInfo> enumeratePhysicalInterfaces()
         info.gatewayMac = resolveGatewayMac(info.ifIndex, localIp, gwIp, arpTable);
         info.isWifi = (aa->IfType == IF_TYPE_IEEE80211);
         info.isWwan = (aa->IfType == 243 /* IF_TYPE_WWANPP */ || aa->IfType == 244 /* IF_TYPE_WWANPP2 */);
-        if (info.isWifi && aa->AdapterName) {
-            const QString guidKey = QString::fromLatin1(aa->AdapterName).toLower();
-            info.ssid = wifiSsids.value(guidKey);
-        }
 
         const auto routeIt = defaultRouteMetrics.constFind(info.ifIndex);
         const bool hasDefaultRoute = (routeIt != defaultRouteMetrics.constEnd());
@@ -365,6 +389,12 @@ QList<PhysicalInterfaceInfo> enumeratePhysicalInterfaces()
         }
 
         const qsizetype currentIdx = out.size();
+        if (info.isWifi && aa->AdapterName) {
+            const QString guidKey = QString::fromLatin1(aa->AdapterName).toLower();
+            const QString cacheKey = QStringLiteral("%1|%2|%3|%4")
+                .arg(guidKey, info.localIpv4, info.gatewayIpv4, info.gatewayMac);
+            wifiLookups.push_back({currentIdx, cacheKey, guidKey});
+        }
         out.append(std::move(info));
 
         if (hasDefaultRoute) {
@@ -381,6 +411,37 @@ QList<PhysicalInterfaceInfo> enumeratePhysicalInterfaces()
 
     if (bestDefaultIdx >= 0 && bestDefaultIdx < out.size()) {
         out[bestDefaultIdx].isDefaultRoute = true;
+    }
+
+    if (!wifiLookups.empty() && ssidMode != WifiSsidQueryMode::Disabled) {
+        static std::mutex s_ssidCacheMutex;
+        static QHash<QString, QString> s_ssidCache;
+
+        bool needWlanApi = (ssidMode == WifiSsidQueryMode::ForceRefresh);
+        if (!needWlanApi) {
+            std::lock_guard<std::mutex> lock(s_ssidCacheMutex);
+            for (const PendingWifiLookup& w : wifiLookups) {
+                const auto it = s_ssidCache.constFind(w.cacheKey);
+                if (it == s_ssidCache.constEnd()) {
+                    needWlanApi = true;
+                    break;
+                }
+                out[w.outIdx].ssid = it.value();
+            }
+        }
+
+        if (needWlanApi) {
+            const QHash<QString, QString> liveSsids = loadWifiSsidsByGuid();
+            std::lock_guard<std::mutex> lock(s_ssidCacheMutex);
+            if (s_ssidCache.size() > 64) {
+                s_ssidCache.clear();
+            }
+            for (const PendingWifiLookup& w : wifiLookups) {
+                const QString ssid = liveSsids.value(w.guidKey);
+                out[w.outIdx].ssid = ssid;
+                s_ssidCache.insert(w.cacheKey, ssid);
+            }
+        }
     }
 
     std::stable_sort(out.begin(), out.end(), [](const PhysicalInterfaceInfo& a, const PhysicalInterfaceInfo& b) {
@@ -747,11 +808,23 @@ bool isIpInSameSubnet(const QString& localIpv4, int prefixLength, const QString&
 
 NetworkEnvironmentSnapshot captureNetworkEnvironment(
     const AdaptiveSettings& settings,
-    bool forceRunProbes)
+    bool forceRunProbes,
+    bool includeWifiSsid)
 {
     NetworkEnvironmentSnapshot snap;
     snap.checkedAt = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss"));
-    snap.interfaces = enumeratePhysicalInterfaces();
+
+    const bool hasSsidRule = hasConfiguredSsidRule(settings);
+    WifiSsidQueryMode ssidMode = WifiSsidQueryMode::Disabled;
+    if (includeWifiSsid) {
+        ssidMode = WifiSsidQueryMode::ForceRefresh;
+    } else if (hasSsidRule) {
+        ssidMode = forceRunProbes
+            ? WifiSsidQueryMode::ForceRefresh
+            : WifiSsidQueryMode::UseCacheOrQueryOnChange;
+    }
+
+    snap.interfaces = enumeratePhysicalInterfaces(ssidMode);
     if (snap.interfaces.isEmpty()) {
         return snap;
     }
